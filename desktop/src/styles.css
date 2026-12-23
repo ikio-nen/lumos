@@ -1343,32 +1343,140 @@ body,
   margin-top: 10px;
 }
 
-/* Colour-tinted lyrics in Stage Mode (active word glows with track palette) */
-.stage-tinted .sing-line,
-.stage-tinted .poster-word,
-.stage-tinted .t-bubble {
+/* ---------- Stage Mode ambient texture overlays ---------- */
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.fx-canvas {
+  width: 100%;
+  height: 100%;
+}
+.fx-grain {
+  opacity: 0.085;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+.fx-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 3px,
+    rgba(255, 255, 255, 0.028) 4px
+  );
+  opacity: 0.7;
+}
+.fx-aurora {
+  overflow: hidden;
+  filter: blur(64px);
+  opacity: 0.42;
+}
+.fx-pool {
+  position: absolute;
+  border-radius: 50%;
+  width: 48vmin;
+  height: 48vmin;
+}
+.fx-pool.p1 {
+  top: 8%; left: 10%;
+  background: radial-gradient(circle, var(--c-a) 0%, transparent 72%);
+}
+.fx-pool.p2 {
+  bottom: 10%; right: 12%;
+  background: radial-gradient(circle, var(--c-b) 0%, transparent 72%);
+}
+.fx-pool.p3 {
+  top: 38%; left: 42%;
+  background: radial-gradient(circle, var(--c-rim) 0%, transparent 72%);
+  opacity: 0.55;
+}
+.fx-aurora.is-live .fx-pool.p1 { animation: pool-drift-a 16s ease-in-out infinite alternate; }
+.fx-aurora.is-live .fx-pool.p2 { animation: pool-drift-b 20s ease-in-out infinite alternate; }
+.fx-aurora.is-live .fx-pool.p3 { animation: pool-drift-c 14s ease-in-out infinite alternate; }
+@keyframes pool-drift-a {
+  to { transform: translate(18vw, 12vh) scale(1.18); }
+}
+@keyframes pool-drift-b {
+  to { transform: translate(-16vw, -10vh) scale(1.12); }
+}
+@keyframes pool-drift-c {
+  to { transform: translate(-10vw, 8vh) scale(0.92); }
+}
+
+/* ---------- Dynamic Lyric Colour Modes in Stage Mode ---------- */
+.lcm-tint .sing-line,
+.lcm-tint .poster-word,
+.lcm-tint .t-bubble {
   color: color-mix(in srgb, var(--c-rim) 84%, #ffffff);
 }
-.stage-tinted .lw.sung,
-.stage-tinted .poster-word.sung {
+.lcm-tint .lw.sung,
+.lcm-tint .poster-word.sung {
   color: color-mix(in srgb, var(--c-a) 22%, #f4f2ee);
 }
-.stage-tinted .lw.now,
-.stage-tinted .poster-word.now,
-.stage-tinted .t-bubble.now .lw.now {
+.lcm-tint .lw.now,
+.lcm-tint .poster-word.now,
+.lcm-tint .t-bubble.now .lw.now {
   color: color-mix(in srgb, var(--c-a) 42%, #ffffff);
   text-shadow:
     0 0 24px color-mix(in srgb, var(--c-a) 68%, transparent),
     0 0 54px color-mix(in srgb, var(--c-b) 38%, transparent);
 }
-.stage-tinted .sing-next {
+.lcm-tint .sing-next {
   color: color-mix(in srgb, var(--c-rim) 44%, transparent);
 }
-.stage-tinted .t-bubble.now {
+.lcm-tint .t-bubble.now {
   color: color-mix(in srgb, var(--c-a) 18%, #ffffff);
   text-shadow:
     0 0 24px color-mix(in srgb, var(--c-a) 42%, transparent),
     0 2px 14px rgba(0, 0, 0, 0.9);
+}
+
+.lcm-gradient .lw.now,
+.lcm-gradient .poster-word.now,
+.lcm-gradient .t-bubble.now .lw.now {
+  background: linear-gradient(120deg, var(--c-rim) 0%, var(--c-a) 52%, var(--c-b) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 20px color-mix(in srgb, var(--c-a) 58%, transparent));
+}
+
+.lcm-cycle .lw.sung,
+.lcm-cycle .poster-word.sung {
+  color: color-mix(in srgb, var(--lyric-cycle, var(--c-a)) 28%, #f4f2ee);
+  transition: color 500ms ease;
+}
+.lcm-cycle .lw.now,
+.lcm-cycle .poster-word.now,
+.lcm-cycle .t-bubble.now .lw.now {
+  color: color-mix(in srgb, var(--lyric-cycle, var(--c-a)) 72%, #ffffff);
+  text-shadow: 0 0 28px color-mix(in srgb, var(--lyric-cycle, var(--c-a)) 65%, transparent);
+  transition: color 400ms ease, text-shadow 400ms ease;
+}
+
+.lcm-prism .lw.now,
+.lcm-prism .poster-word.now,
+.lcm-prism .t-bubble.now .lw.now {
+  background: linear-gradient(
+    90deg,
+    #ff8bd1 0%,
+    #b084ff 25%,
+    #70c8ff 50%,
+    #6df2b8 75%,
+    #ffd180 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: prism-shift 4.2s linear infinite;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--c-a) 45%, transparent));
+}
+@keyframes prism-shift {
+  from { background-position: 0% 50%; }
+  to { background-position: 220% 50%; }
 }
 .stage-track-pill {
   display: flex;

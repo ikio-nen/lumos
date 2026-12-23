@@ -14,6 +14,7 @@ import { parseBlob } from "music-metadata";
 import { Glow } from "./components/Glow";
 import { Lyrics } from "./components/Lyrics";
 import { ChordsStrip } from "./components/ChordsPanel";
+import { StageEffects, TEXTURE_OPTIONS, type StageTexture } from "./components/StageEffects";
 import { parseChordPro, type ParsedChordSheet } from "./lib/chords";
 import { clock, guessFromFilename, lineAt, parseLrc, withWords, wordsAt, type Line } from "./lib/lrc";
 import { PRESETS } from "./lib/palette";
@@ -28,6 +29,15 @@ import {
   type MonitorInfo,
   type NowPlayingPayload,
 } from "./types";
+
+type LyricColorMode = "tint" | "white" | "gradient" | "cycle" | "prism";
+const COLOR_MODE_OPTIONS: { id: LyricColorMode; label: string }[] = [
+  { id: "tint", label: "tint" },
+  { id: "white", label: "white" },
+  { id: "gradient", label: "gradient" },
+  { id: "cycle", label: "cycle" },
+  { id: "prism", label: "prism" },
+];
 
 const LOCAL_AUDIO_EXT = /\.(mp3|m4a|flac|wav|ogg|oga|opus|mp4|webm)$/i;
 
@@ -375,14 +385,47 @@ function ControlsView() {
   });
   const [chordSheet, setChordSheet] = useState<ParsedChordSheet | null>(null);
   const [chordDraft, setChordDraft] = useState("");
-  const [lyricTint, setLyricTint] = useState(() => {
+  const [lyricColorMode, setLyricColorMode] = useState<LyricColorMode>(() => {
     try {
-      return localStorage.getItem("lumos:lyricTint") !== "0";
-    } catch {
-      return true;
-    }
+      const v = localStorage.getItem("lumos:lyricColorMode") as LyricColorMode | null;
+      if (v && COLOR_MODE_OPTIONS.some((o) => o.id === v)) return v;
+    } catch {}
+    return "tint";
+  });
+  const [stageTexture, setStageTexture] = useState<StageTexture>(() => {
+    try {
+      const v = localStorage.getItem("lumos:stageTexture") as StageTexture | null;
+      if (v && TEXTURE_OPTIONS.some((o) => o.id === v)) return v;
+    } catch {}
+    return "none";
   });
   const [hudVisible, setHudVisible] = useState(true);
+
+  const selectColorMode = useCallback((mode: LyricColorMode) => {
+    setLyricColorMode(mode);
+    try {
+      localStorage.setItem("lumos:lyricColorMode", mode);
+    } catch {}
+  }, []);
+
+  const cycleColorMode = useCallback(() => {
+    const order = COLOR_MODE_OPTIONS.map((o) => o.id);
+    const next = order[(order.indexOf(lyricColorMode) + 1) % order.length];
+    selectColorMode(next);
+  }, [lyricColorMode, selectColorMode]);
+
+  const selectTexture = useCallback((tx: StageTexture) => {
+    setStageTexture(tx);
+    try {
+      localStorage.setItem("lumos:stageTexture", tx);
+    } catch {}
+  }, []);
+
+  const cycleTexture = useCallback(() => {
+    const order = TEXTURE_OPTIONS.map((o) => o.id);
+    const next = order[(order.indexOf(stageTexture) + 1) % order.length];
+    selectTexture(next);
+  }, [stageTexture, selectTexture]);
 
   const toggleShowChords = useCallback(() => {
     setShowChords((prev) => {
@@ -405,14 +448,8 @@ function ControlsView() {
   }, []);
 
   const toggleLyricTint = useCallback(() => {
-    setLyricTint((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("lumos:lyricTint", next ? "1" : "0");
-      } catch {}
-      return next;
-    });
-  }, []);
+    cycleColorMode();
+  }, [cycleColorMode]);
 
   const handleMediaAction = useCallback(
     async (action: "prev" | "toggle" | "next") => {
@@ -605,8 +642,11 @@ function ControlsView() {
       } else if (e.key.toLowerCase() === "c") {
         toggleShowChords();
         pokeHud();
-      } else if (e.key.toLowerCase() === "t") {
-        toggleLyricTint();
+      } else if (e.key.toLowerCase() === "t" || e.key.toLowerCase() === "v") {
+        cycleColorMode();
+        pokeHud();
+      } else if (e.key.toLowerCase() === "x") {
+        cycleTexture();
         pokeHud();
       } else if (e.key === " ") {
         e.preventDefault();
@@ -624,7 +664,7 @@ function ControlsView() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [stageMode, settings.fontPack, enterOrExitStage, patchSetting, pokeHud, toggleStageBgArt, toggleShowChords, toggleLyricTint, handleMediaAction]);
+  }, [stageMode, settings.fontPack, enterOrExitStage, patchSetting, pokeHud, toggleStageBgArt, toggleShowChords, cycleColorMode, cycleTexture, handleMediaAction]);
 
   async function handleLocalFiles(files: File[]) {
     const media = files.find((f) => f.type.startsWith("audio/") || LOCAL_AUDIO_EXT.test(f.name));
@@ -727,11 +767,17 @@ function ControlsView() {
   // ---------- F11 FULLSCREEN BLACKOUT LYRICS STAGE MODE ----------
   if (stageMode) {
     const effectiveStyle: LyricStyle = settings.lyricStyle === "off" ? "sing" : settings.lyricStyle;
+    const cyclePalette = [glowColors[0], glowColors[1], glowColors[2], "#7ec8ff", "#ff9e7d", "#8ef0c0"];
+    const lineColor = cyclePalette[Math.max(0, idx) % cyclePalette.length] ?? glowColors[0];
+    const stageStyle = {
+      ...themeVars,
+      "--lyric-cycle": lineColor,
+    } as CSSProperties;
     return (
       <div
         ref={stageRef}
-        className={`stage-blackout${hudVisible ? " hud-on" : ""}${lyricTint ? " stage-tinted" : ""}`}
-        style={themeVars}
+        className={`stage-blackout${hudVisible ? " hud-on" : ""} lcm-${lyricColorMode}`}
+        style={stageStyle}
         onMouseMove={pokeHud}
         onClick={pokeHud}
       >
@@ -741,6 +787,11 @@ function ControlsView() {
             <div className="stage-bg-scrim" />
           </div>
         )}
+        <StageEffects
+          texture={stageTexture}
+          accent={glowColors[0] ?? "#b06cd9"}
+          active={!settings.reduceMotion && !settings.gameModeLowGpu}
+        />
         {stageGlow && (
           <Glow
             colors={glowColors}
@@ -797,13 +848,23 @@ function ControlsView() {
             </button>
             <button
               type="button"
-              className={`d-chip${lyricTint ? " active" : ""}`}
+              className={`d-chip${lyricColorMode !== "white" ? " active" : ""}`}
               onClick={(e) => {
                 e.stopPropagation();
-                toggleLyricTint();
+                cycleColorMode();
               }}
             >
-              {lyricTint ? "tint colour" : "white text"}
+              colour: {lyricColorMode}
+            </button>
+            <button
+              type="button"
+              className={`d-chip${stageTexture !== "none" ? " active" : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                cycleTexture();
+              }}
+            >
+              fx: {stageTexture === "none" ? "clean" : stageTexture}
             </button>
             <button
               type="button"
@@ -988,7 +1049,7 @@ function ControlsView() {
                 </button>
               ))}
             </div>
-            <span className="stage-hint">space play · c chords · b art · t tint · 1/2/3 style · f font · g glow</span>
+            <span className="stage-hint">space play · c chords · b art · v colour · x fx · 1/2/3 style · f font</span>
           </div>
         </div>
       </div>
@@ -1105,11 +1166,11 @@ function ControlsView() {
                   </button>
                   <button
                     type="button"
-                    className={`d-chip${lyricTint ? " active" : ""}`}
+                    className={`d-chip${lyricColorMode !== "white" ? " active" : ""}`}
                     onClick={toggleLyricTint}
                     style={{ marginLeft: "auto", height: 26 }}
                   >
-                    {lyricTint ? "lyric tint" : "white text"}
+                    colour: {lyricColorMode}
                   </button>
                 </div>
               </div>
@@ -1180,6 +1241,38 @@ function ControlsView() {
               >
                 <span className="d-font-sample">{fp.sample}</span>
                 <span className="d-font-label">{fp.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="d-divider" />
+
+          <div className="d-kicker">03b · lyric colour while playing</div>
+          <div className="chip-grid" role="group" aria-label="Lyric colour mode">
+            {COLOR_MODE_OPTIONS.map((cm) => (
+              <button
+                key={cm.id}
+                type="button"
+                className={`d-chip${lyricColorMode === cm.id ? " active" : ""}`}
+                onClick={() => selectColorMode(cm.id)}
+              >
+                {cm.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="d-divider" />
+
+          <div className="d-kicker">03c · stage texture &amp; atmosphere (f11)</div>
+          <div className="style-grid" role="group" aria-label="Stage texture">
+            {TEXTURE_OPTIONS.map((tx) => (
+              <button
+                key={tx.id}
+                type="button"
+                className={`d-style-card${stageTexture === tx.id ? " active" : ""}`}
+                onClick={() => selectTexture(tx.id)}
+              >
+                <strong>{tx.label}</strong>
+                <span>{tx.desc}</span>
               </button>
             ))}
           </div>
