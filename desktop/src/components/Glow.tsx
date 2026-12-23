@@ -12,6 +12,7 @@ export function Glow({
   restOpacity,
   lowGpu,
   reduceMotion,
+  rotate = true,
 }: {
   colors: string[];
   edgeColors?: string[] | null;
@@ -21,6 +22,7 @@ export function Glow({
   restOpacity: number;
   lowGpu: boolean;
   reduceMotion: boolean;
+  rotate?: boolean;
 }) {
   const c = colors.length ? colors : ["#b06cd9", "#c95b7a", "#e8d8f5"];
   const a = c[0];
@@ -48,10 +50,11 @@ export function Glow({
   } as CSSProperties;
 
   const showCorners = !lowGpu && !reduceMotion;
+  const spinOn = rotate && !lowGpu && !reduceMotion;
 
   return (
     <div
-      className={`glow${lowGpu ? " low-gpu" : ""}${reduceMotion ? " still" : ""}`}
+      className={`glow${lowGpu ? " low-gpu" : ""}${reduceMotion ? " still" : ""}${spinOn ? " is-rotating" : ""}`}
       style={style}
       aria-hidden="true"
     >
@@ -67,6 +70,7 @@ export function Glow({
           <div className="corner corner-br" />
         </>
       )}
+      {spinOn && <div className="rim-orbit" />}
       <div className="rim" />
     </div>
   );

@@ -1,4 +1,4 @@
-export type LyricStyle = "sing" | "thread" | "poster" | "off";
+export type LyricStyle = "sing" | "thread" | "poster" | "monolith" | "constellation" | "stack" | "off";
 export type LyricPosition = "top" | "center" | "bottom";
 export type FontPack = "auto" | "calm" | "poster" | "mono" | "serif" | "round";
 

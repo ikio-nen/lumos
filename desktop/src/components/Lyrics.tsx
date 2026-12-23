@@ -127,6 +127,158 @@ export function Lyrics({
     );
   }
 
+  // Monolith — rising multi-line kinetic wall where the active word pops bold/bright.
+  if (style === "monolith") {
+    const start = Math.max(0, index - 2);
+    const slice = lines.slice(start, start + 6);
+    return (
+      <div className={`stage-lyrics monolith ${fpClass}`} style={customStyle}>
+        {meta && <div className="chip">{meta}</div>}
+        <div className="mono-wall">
+          {slice.map((l, off) => {
+            const absIdx = start + off;
+            const isNow = absIdx === index;
+            const isPast = absIdx < index;
+            return (
+              <div
+                key={absIdx}
+                className={`mono-row${isNow ? " is-now" : isPast ? " is-past" : " is-next"}`}
+              >
+                {!l.text ? (
+                  isNow ? <Dots /> : null
+                ) : isNow && l.words?.length ? (
+                  l.words.map((w, j) => {
+                    const cls = j < sung - 1 ? "lw sung" : j === sung - 1 ? "lw now" : "lw";
+                    return (
+                      <span key={j} data-text={w.text} className={cls}>
+                        {w.text}
+                      </span>
+                    );
+                  })
+                ) : (
+                  <span>{l.text}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // Constellation — words mapped as star nodes joined by thin SVG lines across the canvas.
+  if (style === "constellation") {
+    const cur = index >= 0 ? lines[index] : null;
+    const rawWords = cur?.words?.length
+      ? cur.words.map((w) => w.text)
+      : cur?.text
+        ? cur.text.split(/\s+/).filter(Boolean)
+        : [];
+    const shown = rawWords.slice(0, 7);
+    const anchors: [number, number][] = [
+      [16, 62],
+      [30, 42],
+      [46, 56],
+      [60, 32],
+      [74, 48],
+      [85, 28],
+      [64, 68],
+    ];
+    const pts = shown.map((word, j) => {
+      const [x, y] = anchors[j % anchors.length];
+      return { word, x, y, j };
+    });
+    return (
+      <div className={`stage-lyrics constellation ${fpClass}`} style={customStyle}>
+        {meta && <div className="chip">{meta}</div>}
+        {!cur ? (
+          <div className="const-empty">{lines.find((l) => l.text)?.text}</div>
+        ) : !cur.text ? (
+          <Dots />
+        ) : (
+          <div key={`c${index}`} className="const-field line-in">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="const-svg" aria-hidden="true">
+              {pts.map((p, k) =>
+                k === 0 ? null : (
+                  <line
+                    key={k}
+                    x1={pts[k - 1].x}
+                    y1={pts[k - 1].y}
+                    x2={p.x}
+                    y2={p.y}
+                    stroke={k < sung ? "rgba(255,255,255,0.48)" : "rgba(255,255,255,0.16)"}
+                    strokeWidth="0.22"
+                  />
+                ),
+              )}
+            </svg>
+            {pts.map((p) => {
+              const cls = cur.words?.length
+                ? p.j < sung - 1
+                  ? "sung"
+                  : p.j === sung - 1
+                    ? "now"
+                    : "soon"
+                : "sung";
+              return (
+                <div
+                  key={p.j}
+                  className={`const-node ${cls}`}
+                  style={{ left: `${p.x}%`, top: `${p.y}%` }}
+                >
+                  <span className="const-star" aria-hidden="true" />
+                  <span className="const-word" data-text={p.word}>
+                    {p.word}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Stack — diagonal kinetic cascade with tilted contrast highlight cards on active/key words.
+  if (style === "stack") {
+    const cur = index >= 0 ? lines[index] : null;
+    const rawWords = cur?.words?.length
+      ? cur.words.map((w) => w.text)
+      : cur?.text
+        ? cur.text.split(/\s+/).filter(Boolean)
+        : [];
+    const tilts = [-2.5, 1.8, -1.6, 2.2, -1.2, 1.5];
+    return (
+      <div className={`stage-lyrics stack ${fpClass}`} style={customStyle}>
+        {meta && <div className="chip">{meta}</div>}
+        <div key={`k${index}`} className="stack-list line-in">
+          {!cur ? (
+            <span className="stack-item soon">{lines.find((l) => l.text)?.text}</span>
+          ) : !cur.text ? (
+            <Dots />
+          ) : (
+            rawWords.slice(0, 6).map((w, j) => {
+              const isNow = cur.words?.length ? j === sung - 1 : false;
+              const isSung = cur.words?.length ? j < sung - 1 : true;
+              const cardOn = isNow || (isSung && j % 2 === 1);
+              return (
+                <span
+                  key={j}
+                  className={`stack-item${isNow ? " now" : isSung ? " sung" : " soon"}${cardOn ? " is-card" : ""}`}
+                  style={{
+                    transform: `translateX(${(j - 1.5) * 14}px) rotate(${tilts[j % tilts.length]}deg)`,
+                  }}
+                >
+                  {w}
+                </span>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+  }
+
   // Thread — left-aligned message thread anchored bottom-left above the taskbar.
   const shown: { l: Line; i: number }[] = [];
   for (let i = index; i >= 0 && shown.length < 5; i--) {

@@ -15,6 +15,7 @@ import { Glow } from "./components/Glow";
 import { Lyrics } from "./components/Lyrics";
 import { ChordsStrip } from "./components/ChordsPanel";
 import { StageEffects, TEXTURE_OPTIONS, type StageTexture } from "./components/StageEffects";
+import { ArtCanvasBackdrop } from "./components/ArtCanvasBackdrop";
 import { parseChordPro, type ParsedChordSheet } from "./lib/chords";
 import { clock, guessFromFilename, lineAt, parseLrc, withWords, wordsAt, type Line } from "./lib/lrc";
 import { PRESETS } from "./lib/palette";
@@ -39,12 +40,24 @@ const COLOR_MODE_OPTIONS: { id: LyricColorMode; label: string }[] = [
   { id: "prism", label: "prism" },
 ];
 
+type StageBgMode = "glass" | "mirror" | "halftone" | "ascii" | "off";
+const BG_MODE_OPTIONS: { id: StageBgMode; label: string; desc: string }[] = [
+  { id: "glass", label: "glass", desc: "Frosted panel" },
+  { id: "mirror", label: "mirror", desc: "Full-bleed art" },
+  { id: "halftone", label: "dots", desc: "Dot matrix" },
+  { id: "ascii", label: "code", desc: "ASCII grid" },
+  { id: "off", label: "black", desc: "Pure dark" },
+];
+
 const LOCAL_AUDIO_EXT = /\.(mp3|m4a|flac|wav|ogg|oga|opus|mp4|webm)$/i;
 
 const STYLE_OPTIONS: { id: LyricStyle; label: string; desc: string }[] = [
   { id: "sing", label: "sing", desc: "Focused line" },
   { id: "thread", label: "thread", desc: "Side history" },
   { id: "poster", label: "poster", desc: "Stacked big" },
+  { id: "monolith", label: "monolith", desc: "Rising wall" },
+  { id: "constellation", label: "stars", desc: "Node map" },
+  { id: "stack", label: "stack", desc: "Tilted cards" },
   { id: "off", label: "off", desc: "Glow only" },
 ];
 
@@ -380,13 +393,32 @@ function ControlsView() {
   const wasOverlayShownRef = useRef(true);
   const [stageMode, setStageMode] = useState(false);
   const [stageGlow, setStageGlow] = useState(true);
-  const [stageBgArt, setStageBgArt] = useState(() => {
+  const [rotateGlow, setRotateGlow] = useState(() => {
     try {
-      return localStorage.getItem("lumos:stageBgArt") !== "0";
+      return localStorage.getItem("lumos:rotateGlow") !== "0";
     } catch {
       return true;
     }
   });
+  const toggleRotateGlow = useCallback(() => {
+    setRotateGlow((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("lumos:rotateGlow", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  }, []);
+  const [stageBgMode, setStageBgMode] = useState<StageBgMode>(() => {
+    try {
+      const v = localStorage.getItem("lumos:stageBgMode") as StageBgMode | null;
+      if (v && BG_MODE_OPTIONS.some((o) => o.id === v)) return v;
+    } catch {}
+    return "glass";
+  });
+  const [customColorsOn, setCustomColorsOn] = useState(false);
+  const [customPrimary, setCustomPrimary] = useState("#b06cd9");
+  const [customSecondary, setCustomSecondary] = useState("#569ed6");
   const [showChords, setShowChords] = useState(() => {
     try {
       return localStorage.getItem("lumos:showChords") === "1";
@@ -448,15 +480,18 @@ function ControlsView() {
     });
   }, []);
 
-  const toggleStageBgArt = useCallback(() => {
-    setStageBgArt((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("lumos:stageBgArt", next ? "1" : "0");
-      } catch {}
-      return next;
-    });
+  const selectBgMode = useCallback((mode: StageBgMode) => {
+    setStageBgMode(mode);
+    try {
+      localStorage.setItem("lumos:stageBgMode", mode);
+    } catch {}
   }, []);
+
+  const toggleStageBgArt = useCallback(() => {
+    const order = BG_MODE_OPTIONS.map((o) => o.id);
+    const next = order[(order.indexOf(stageBgMode) + 1) % order.length];
+    selectBgMode(next);
+  }, [stageBgMode, selectBgMode]);
 
   const toggleLyricTint = useCallback(() => {
     cycleColorMode();
@@ -655,6 +690,15 @@ function ControlsView() {
       } else if (e.key === "3") {
         void patchSetting("lyricStyle", "poster");
         pokeHud();
+      } else if (e.key === "4") {
+        void patchSetting("lyricStyle", "monolith");
+        pokeHud();
+      } else if (e.key === "5") {
+        void patchSetting("lyricStyle", "constellation");
+        pokeHud();
+      } else if (e.key === "6") {
+        void patchSetting("lyricStyle", "stack");
+        pokeHud();
       } else if (e.key.toLowerCase() === "f") {
         const order: FontPack[] = ["calm", "poster", "mono", "serif", "round"];
         const cur = order.indexOf(settings.fontPack);
@@ -771,11 +815,12 @@ function ControlsView() {
     await emit("local-track", payload).catch(() => {});
   }
 
-  const glowColors =
-    settings.palette === "from the art"
+  const glowColors = customColorsOn
+    ? [customPrimary, customSecondary, "#f4f2ee"]
+    : settings.palette === "from the art"
       ? artColors ?? PRESETS.velvet
       : PRESETS[settings.palette] ?? PRESETS.velvet;
-  const edgeColors = settings.palette === "from the art" ? artEdgeColors : null;
+  const edgeColors = !customColorsOn && settings.palette === "from the art" ? artEdgeColors : null;
 
   const cleaned = np?.title ? cleanMediaMetadata(np.title, np.artist) : null;
   const activeTitle = localOverride?.title || cleaned?.title || "";
@@ -808,16 +853,35 @@ function ControlsView() {
         onMouseMove={pokeHud}
         onClick={pokeHud}
       >
-        {stageBgArt && activeArt && (
-          <div className="stage-bg-art" aria-hidden="true">
-            <img key={activeArt} src={activeArt} alt="" />
-            <div className="stage-bg-scrim" />
+        {activeArt && stageBgMode === "glass" && (
+          <>
+            <div className="stage-bg-art" aria-hidden="true">
+              <img key={activeArt} src={activeArt} alt="" />
+              <div className="stage-bg-scrim" />
+            </div>
+            <div
+              className={`stage-glass-panel${effectiveStyle === "thread" ? " is-right" : ""}`}
+              aria-hidden="true"
+            >
+              <img src={activeArt} alt="" />
+            </div>
+          </>
+        )}
+        {activeArt && stageBgMode === "mirror" && (
+          <div className="stage-mirror-bg" aria-hidden="true">
+            <img className="m-side m-left" src={activeArt} alt="" />
+            <img className="m-center" src={activeArt} alt="" />
+            <img className="m-side m-right" src={activeArt} alt="" />
+            <div className="stage-mirror-scrim" />
           </div>
         )}
-        {stageBgArt && activeArt && (
-          <div className={`stage-glass-panel${effectiveStyle === "thread" ? " is-right" : ""}`} aria-hidden="true">
-            <img src={activeArt} alt="" />
-          </div>
+        {activeArt && (stageBgMode === "halftone" || stageBgMode === "ascii") && (
+          <ArtCanvasBackdrop
+            src={activeArt}
+            mode={stageBgMode}
+            accentA={glowColors[0] ?? "#b06cd9"}
+            accentB={glowColors[1] ?? "#569ed6"}
+          />
         )}
         <StageEffects
           texture={stageTexture}
@@ -834,6 +898,7 @@ function ControlsView() {
             restOpacity={Math.max(activePlaying ? 1 : 0.4, restOpacity)}
             lowGpu={settings.gameModeLowGpu}
             reduceMotion={settings.reduceMotion}
+            rotate={rotateGlow}
           />
         )}
         <div
@@ -870,13 +935,13 @@ function ControlsView() {
             </button>
             <button
               type="button"
-              className={`d-chip${stageBgArt ? " active" : ""}`}
+              className={`d-chip${stageBgMode !== "off" ? " active" : ""}`}
               onClick={(e) => {
                 e.stopPropagation();
                 toggleStageBgArt();
               }}
             >
-              {stageBgArt ? "bg art" : "black bg"}
+              bg: {BG_MODE_OPTIONS.find((o) => o.id === stageBgMode)?.label ?? stageBgMode}
             </button>
             <button
               type="button"
@@ -1081,7 +1146,7 @@ function ControlsView() {
                 </button>
               ))}
             </div>
-            <span className="stage-hint">space play · c chords · b art · v colour · x fx · 1/2/3 style · f font</span>
+            <span className="stage-hint">space · c chords · b bg · v colour · x fx · 1-6 style · f font</span>
           </div>
         </div>
       </div>
@@ -1243,6 +1308,39 @@ function ControlsView() {
 
           <div className="d-divider" />
 
+          <div className="custom-color-row">
+            <label className="custom-color-toggle">
+              <input
+                type="checkbox"
+                checked={customColorsOn}
+                onChange={(e) => setCustomColorsOn(e.target.checked)}
+              />
+              <span>Custom 2-colour override</span>
+            </label>
+            {customColorsOn && (
+              <div className="custom-pickers">
+                <label>
+                  <span>Primary</span>
+                  <input
+                    type="color"
+                    value={customPrimary}
+                    onChange={(e) => setCustomPrimary(e.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Secondary</span>
+                  <input
+                    type="color"
+                    value={customSecondary}
+                    onChange={(e) => setCustomSecondary(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div className="d-divider" />
+
           <div className="d-kicker">02 · lyric style</div>
           <div className="style-grid" role="group" aria-label="Lyric styles">
             {STYLE_OPTIONS.map((st) => (
@@ -1305,6 +1403,22 @@ function ControlsView() {
               >
                 <strong>{tx.label}</strong>
                 <span>{tx.desc}</span>
+              </button>
+            ))}
+          </div>
+          <div className="d-divider" />
+
+          <div className="d-kicker">03d · stage backdrop art (hotkey b)</div>
+          <div className="style-grid" role="group" aria-label="Stage backdrop">
+            {BG_MODE_OPTIONS.map((bm) => (
+              <button
+                key={bm.id}
+                type="button"
+                className={`d-style-card${stageBgMode === bm.id ? " active" : ""}`}
+                onClick={() => selectBgMode(bm.id)}
+              >
+                <strong>{bm.label}</strong>
+                <span>{bm.desc}</span>
               </button>
             ))}
           </div>
@@ -1545,6 +1659,12 @@ function ControlsView() {
             label="Always on top"
             checked={settings.alwaysOnTop}
             onChange={(v) => void patchSetting("alwaysOnTop", v)}
+          />
+          <ToggleRow
+            label="Rotating edge gradient"
+            sub="Smooth 18s orbit around rim"
+            checked={rotateGlow}
+            onChange={toggleRotateGlow}
           />
           <ToggleRow
             label="Ambient idle glow"

@@ -67,6 +67,11 @@
   inherits: true;
   initial-value: #e8d8f5;
 }
+@property --glow-rot {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
 
 * {
   box-sizing: border-box;
@@ -237,6 +242,35 @@ body,
   box-shadow:
     inset 0 0 2px color-mix(in srgb, var(--rim-core) 85%, transparent),
     inset 0 0 10px color-mix(in srgb, var(--edge-top) 65%, transparent);
+}
+
+/* Optional slowly rotating conic edge rim (center stays 100% transparent via mask exclude) */
+.rim-orbit {
+  position: fixed;
+  inset: 0;
+  padding: 5px;
+  pointer-events: none;
+  opacity: calc(min(1, var(--pow, 0.54) * 1.4) * var(--rim-mult));
+  background: conic-gradient(
+    from var(--glow-rot),
+    var(--edge-top),
+    var(--edge-right),
+    var(--edge-bottom),
+    var(--edge-left),
+    var(--rim-core),
+    var(--edge-top)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  filter: blur(4px);
+  animation: glow-orbit 18s linear infinite;
+}
+@keyframes glow-orbit {
+  to {
+    --glow-rot: 360deg;
+  }
 }
 
 .overlay-stage {
@@ -1570,6 +1604,220 @@ body,
   letter-spacing: 0.06em;
   color: #7c7785;
   padding-left: 4px;
+}
+
+/* ---------- Mirror full-bleed backdrop ---------- */
+.stage-mirror-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: 1fr min(72vh, 52vw) 1fr;
+  overflow: hidden;
+  pointer-events: none;
+  background: #050507;
+}
+.stage-mirror-bg .m-center {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+.stage-mirror-bg .m-side {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  filter: blur(16px) brightness(0.62) saturate(1.2);
+}
+.stage-mirror-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, rgba(4, 4, 8, 0.25) 0%, rgba(4, 4, 8, 0.58) 100%);
+}
+.stage-art-canvas {
+  z-index: 0 !important;
+}
+
+/* ---------- Custom dual-colour override row ---------- */
+.custom-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.custom-color-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #c5c0cc;
+  cursor: pointer;
+}
+.custom-pickers {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.custom-pickers label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: #9e99a6;
+}
+.custom-pickers input[type="color"] {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* ---------- New original kinetic lyric layouts ---------- */
+/* Monolith: rising multi-line wall */
+.stage-lyrics.monolith {
+  width: min(980px, 88vw);
+  margin: auto;
+  align-items: flex-start;
+  text-align: left;
+}
+.mono-wall {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--lyric-scale, 1));
+  width: 100%;
+}
+.mono-row {
+  font-family: var(--fp-family, "Manrope", sans-serif);
+  font-size: calc(clamp(22px, 2.9vw, 42px) * var(--lyric-scale, 1));
+  line-height: 1.15;
+  letter-spacing: var(--fp-tracking, -0.025em);
+  text-transform: var(--fp-transform, none);
+  transition: opacity 320ms ease, transform 320ms ease;
+}
+.mono-row.is-past {
+  opacity: 0.22;
+}
+.mono-row.is-now {
+  opacity: 1;
+  font-weight: 800;
+  transform: scale(1.02);
+  transform-origin: left center;
+}
+.mono-row.is-next {
+  opacity: 0.36;
+}
+
+/* Constellation: star nodes linked with SVG lines */
+.stage-lyrics.constellation {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  margin: 0;
+  position: relative;
+}
+.const-field {
+  position: relative;
+  width: 100%;
+  height: min(68vh, 560px);
+  margin: auto 0;
+}
+.const-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.const-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transition: opacity 260ms ease, transform 260ms ease;
+}
+.const-star {
+  width: 11px;
+  height: 11px;
+  transform: rotate(45deg);
+  background: rgba(255, 255, 255, 0.35);
+  border-radius: 2px;
+  transition: transform 260ms ease, background 260ms ease, box-shadow 260ms ease;
+}
+.const-word {
+  font-family: var(--fp-family, "Manrope", sans-serif);
+  font-size: calc(clamp(16px, 2vw, 28px) * var(--lyric-scale, 1));
+  font-weight: 700;
+  color: rgba(244, 242, 238, 0.42);
+  white-space: nowrap;
+}
+.const-node.sung .const-star {
+  background: var(--lyric-accent, #b06cd9);
+}
+.const-node.sung .const-word {
+  color: rgba(244, 242, 238, 0.85);
+}
+.const-node.now .const-star {
+  background: #ffffff;
+  transform: rotate(45deg) scale(1.65);
+  box-shadow: 0 0 22px var(--lyric-accent, #b06cd9), 0 0 42px #ffffff;
+}
+.const-node.now .const-word {
+  color: #ffffff;
+  font-size: calc(clamp(26px, 3.4vw, 48px) * var(--lyric-scale, 1));
+  text-shadow: 0 0 26px var(--lyric-accent, #b06cd9);
+}
+.const-empty {
+  margin: auto;
+  opacity: 0.42;
+  font-size: 26px;
+}
+
+/* Stack: diagonal kinetic cascade with tilted contrast cards */
+.stage-lyrics.stack {
+  width: min(760px, 86vw);
+  margin: auto;
+}
+.stack-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(10px * var(--lyric-scale, 1));
+}
+.stack-item {
+  display: inline-block;
+  padding: 4px 12px;
+  font-family: var(--fp-family, "Manrope", sans-serif);
+  font-size: calc(clamp(28px, 4.4vw, 62px) * var(--lyric-scale, 1));
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: rgba(244, 242, 238, 0.34);
+  transition: opacity 220ms ease, color 220ms ease, background 220ms ease, box-shadow 220ms ease;
+}
+.stack-item.sung {
+  color: rgba(244, 242, 238, 0.9);
+}
+.stack-item.is-card {
+  background: rgba(244, 242, 238, 0.92);
+  color: #0b0b10;
+  border-radius: 4px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+.stack-item.now.is-card {
+  background: #ffffff;
+  color: #08080a;
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.5),
+    0 0 28px color-mix(in srgb, var(--lyric-accent, #b06cd9) 55%, transparent);
 }
 
 /* ---------- Guitar Chords panel & Stage drawer ---------- */
