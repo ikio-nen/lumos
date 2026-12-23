@@ -1,0 +1,207 @@
+// Windows Global System Media Transport Controls (SMTC) now-playing detector.
+// Detects Spotify, Chrome/YouTube, Edge, VLC, Apple Music, Media Player within ~0.5s.
+// Interpolates playback position using LastUpdatedTime for <0.5s lyric sync accuracy.
+
+use serde::Serialize;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NowPlayingPayload {
+    pub source_app: Option<String>,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration: f64,
+    pub position: f64,
+    pub playing: bool,
+    pub thumbnail_data_url: Option<String>,
+    pub updated_at_ms: i64,
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(target_os = "windows")]
+mod win {
+    use super::{now_ms, NowPlayingPayload};
+    use base64::Engine;
+    use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSessionManager,
+        GlobalSystemMediaTransportControlsSessionPlaybackStatus,
+    };
+    use windows::Storage::Streams::{Buffer, InputStreamOptions};
+
+    pub struct SmtcReader {
+        manager: GlobalSystemMediaTransportControlsSessionManager,
+        last_thumb_key: String,
+        last_thumb_url: Option<String>,
+    }
+
+    impl SmtcReader {
+        pub fn new() -> Result<Self, String> {
+            let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+                .map_err(|e| e.to_string())?
+                .get()
+                .map_err(|e| e.to_string())?;
+            Ok(Self {
+                manager,
+                last_thumb_key: String::new(),
+                last_thumb_url: None,
+            })
+        }
+
+        pub fn poll(&mut self) -> Option<NowPlayingPayload> {
+            let sessions = self.manager.GetSessions().ok()?;
+            let mut chosen = None;
+
+            for i in 0..sessions.Size().ok()? {
+                let s = sessions.GetAt(i).ok()?;
+                if let Ok(info) = s.GetPlaybackInfo() {
+                    if let Ok(status) = info.PlaybackStatus() {
+                        if status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
+                        {
+                            chosen = Some(s);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            let session = chosen.or_else(|| self.manager.GetCurrentSession().ok())?;
+            let source_app = session.SourceAppUserModelId().ok().map(|s| s.to_string());
+            let props = session
+                .TryGetMediaPropertiesAsync()
+                .ok()?
+                .get()
+                .ok()?;
+
+            let title = props.Title().map(|s| s.to_string()).unwrap_or_default();
+            let artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
+            let album = props.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
+
+            if title.is_empty() {
+                return None;
+            }
+
+            let playback = session.GetPlaybackInfo().ok()?;
+            let playing = playback
+                .PlaybackStatus()
+                .map(|s| s == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+                .unwrap_or(false);
+
+            let timeline = session.GetTimelineProperties().ok()?;
+            let duration = timeline
+                .EndTime()
+                .map(|t| (t.Duration as f64) / 10_000_000.0)
+                .unwrap_or(0.0)
+                .max(0.0);
+            let mut position = timeline
+                .Position()
+                .map(|t| (t.Duration as f64) / 10_000_000.0)
+                .unwrap_or(0.0)
+                .max(0.0);
+
+            if playing {
+                if let Ok(last_upd) = timeline.LastUpdatedTime() {
+                    // WinRT DateTime.UniversalTime = 100ns ticks since 1601-01-01
+                    let unix_100ns = last_upd.UniversalTime - 116_444_736_000_000_000i64;
+                    let upd_ms = unix_100ns / 10_000;
+                    let elapsed = (now_ms() - upd_ms) as f64 / 1000.0;
+                    if elapsed > 0.0 && elapsed < 30.0 {
+                        position += elapsed;
+                    }
+                }
+            }
+            if duration > 0.0 && position > duration {
+                position = duration;
+            }
+
+            // Extract album cover thumbnail only when track changes
+            let thumb_key = format!("{}|{}|{}", source_app.as_deref().unwrap_or(""), artist, title);
+            if thumb_key != self.last_thumb_key {
+                self.last_thumb_key = thumb_key;
+                self.last_thumb_url = read_thumbnail(&props);
+            }
+
+            Some(NowPlayingPayload {
+                source_app,
+                title,
+                artist,
+                album,
+                duration,
+                position,
+                playing,
+                thumbnail_data_url: self.last_thumb_url.clone(),
+                updated_at_ms: now_ms(),
+            })
+        }
+    }
+
+    fn read_thumbnail(
+        props: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties,
+    ) -> Option<String> {
+        let thumb_ref = props.Thumbnail().ok()?;
+        let stream = thumb_ref.OpenReadAsync().ok()?.get().ok()?;
+        let size = stream.Size().ok()?;
+        if size == 0 || size > 2_000_000 {
+            return None;
+        }
+        let len = size as u32;
+        let buffer = Buffer::Create(len).ok()?;
+        stream
+            .ReadAsync(&buffer, len, InputStreamOptions::None)
+            .ok()?
+            .get()
+            .ok()?;
+
+        let reader = windows::Storage::Streams::DataReader::FromBuffer(&buffer).ok()?;
+        let mut bytes = vec![0u8; len as usize];
+        reader.ReadBytes(&mut bytes).ok()?;
+
+        let mime = stream
+            .ContentType()
+            .map(|c| c.to_string())
+            .unwrap_or_else(|_| "image/jpeg".to_string());
+        let mime = if mime.is_empty() { "image/jpeg".to_string() } else { mime };
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        Some(format!("data:{};base64,{}", mime, b64))
+    }
+}
+
+pub fn spawn_smtc_loop(app: AppHandle, latest: Arc<Mutex<Option<NowPlayingPayload>>>) {
+    thread::spawn(move || {
+        #[cfg(target_os = "windows")]
+        {
+            let mut reader = None;
+            loop {
+                if reader.is_none() {
+                    if let Ok(r) = win::SmtcReader::new() {
+                        reader = Some(r);
+                    }
+                }
+                if let Some(ref mut r) = reader {
+                    let payload = r.poll();
+                    if let Ok(mut guard) = latest.lock() {
+                        *guard = payload.clone();
+                    }
+                    if let Some(p) = payload {
+                        let _ = app.emit("now-playing", p);
+                    }
+                }
+                thread::sleep(Duration::from_millis(500));
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (app, latest);
+        }
+    });
+}
