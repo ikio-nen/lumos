@@ -31,7 +31,7 @@ function cacheKey(title: string, artist: string): string {
   return `${normTitle(artist)}::${normTitle(title)}`;
 }
 
-async function fetchCoverFromItunes(title: string, artist: string): Promise<string | null> {
+export async function fetchCoverFromItunes(title: string, artist: string): Promise<string | null> {
   try {
     const q = `${title} ${artist}`.trim();
     if (!q) return null;

@@ -18,7 +18,7 @@ import { StageEffects, TEXTURE_OPTIONS, type StageTexture } from "./components/S
 import { parseChordPro, type ParsedChordSheet } from "./lib/chords";
 import { clock, guessFromFilename, lineAt, parseLrc, withWords, wordsAt, type Line } from "./lib/lrc";
 import { PRESETS } from "./lib/palette";
-import { lookupLyricsAndArt } from "./lib/lrclib";
+import { fetchCoverFromItunes, lookupLyricsAndArt } from "./lib/lrclib";
 import { cleanMediaMetadata, friendlyPlayerName } from "./lib/titleClean";
 import {
   DEFAULT_SETTINGS,
@@ -223,6 +223,7 @@ function OverlayView() {
   const [lines, setLines] = useState<Line[]>([]);
   const [artColors, setArtColors] = useState<string[] | null>(null);
   const [artEdgeColors, setArtEdgeColors] = useState<string[] | null>(null);
+  const [cleanArtUrl, setCleanArtUrl] = useState<string | null>(null);
   const [localOverride, setLocalOverride] = useState<LocalTrackEvent | null>(null);
   const audioLevelRef = useRef(0.0);
   const lastLookupKey = useRef("");
@@ -265,7 +266,8 @@ function OverlayView() {
     const key = `${cleaned.artist}|${cleaned.title}`.toLowerCase();
     if (key === lastLookupKey.current) return;
     lastLookupKey.current = key;
-    // Note: keep duration/art at song-start time and never re-run on 500ms position ticks.
+    setLines([]);
+    setCleanArtUrl(null);
     void lookupLyricsAndArt({
       title: cleaned.title,
       artist: cleaned.artist,
@@ -276,8 +278,16 @@ function OverlayView() {
       setLines(res.lines);
       if (res.colors?.length) setArtColors(res.colors);
       setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
+      if (res.artUrl && /^https?:\/\//i.test(res.artUrl)) {
+        setCleanArtUrl(res.artUrl);
+      }
     });
-    setLines([]);
+    // Spotify's Windows SMTC thumbnail bakes a large logo bar under the cover; fetch clean 500x500 art.
+    if (/spotify/i.test(np.sourceApp ?? "")) {
+      void fetchCoverFromItunes(cleaned.title, cleaned.artist).then((url) => {
+        if (lastLookupKey.current === key && url) setCleanArtUrl(url);
+      });
+    }
   }, [np, localOverride]);
 
   const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
@@ -363,6 +373,7 @@ function ControlsView() {
   const [lines, setLines] = useState<Line[]>([]);
   const [artColors, setArtColors] = useState<string[] | null>(null);
   const [artEdgeColors, setArtEdgeColors] = useState<string[] | null>(null);
+  const [cleanArtUrl, setCleanArtUrl] = useState<string | null>(null);
   const [localOverride, setLocalOverride] = useState<LocalTrackEvent | null>(null);
   const [localStatus, setLocalStatus] = useState("Drop audio + .lrc here (stays on disk)");
   const [overlayShown, setOverlayShown] = useState(true);
@@ -518,7 +529,8 @@ function ControlsView() {
     const key = `${cleaned.artist}|${cleaned.title}`.toLowerCase();
     if (key === lastLookupKey.current) return;
     lastLookupKey.current = key;
-    // Note: keep duration/art at song-start time and never re-run on 500ms position ticks.
+    setLines([]);
+    setCleanArtUrl(null);
     void lookupLyricsAndArt({
       title: cleaned.title,
       artist: cleaned.artist,
@@ -529,8 +541,16 @@ function ControlsView() {
       setLines(res.lines);
       if (res.colors?.length) setArtColors(res.colors);
       setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
+      if (res.artUrl && /^https?:\/\//i.test(res.artUrl)) {
+        setCleanArtUrl(res.artUrl);
+      }
     });
-    setLines([]);
+    // Spotify's Windows SMTC thumbnail bakes a large logo bar under the cover; fetch clean 500x500 art.
+    if (/spotify/i.test(np.sourceApp ?? "")) {
+      void fetchCoverFromItunes(cleaned.title, cleaned.artist).then((url) => {
+        if (lastLookupKey.current === key && url) setCleanArtUrl(url);
+      });
+    }
   }, [np, localOverride]);
 
   const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
@@ -760,7 +780,7 @@ function ControlsView() {
   const cleaned = np?.title ? cleanMediaMetadata(np.title, np.artist) : null;
   const activeTitle = localOverride?.title || cleaned?.title || "";
   const activeArtist = localOverride?.artist || cleaned?.artist || np?.album || "";
-  const activeArt = localOverride?.artUrl || np?.thumbnailDataUrl || null;
+  const activeArt = localOverride?.artUrl || cleanArtUrl || np?.thumbnailDataUrl || null;
   const activePlaying = localOverride ? localOverride.playing : Boolean(np?.playing);
   const progressPct =
     np && np.duration > 0 ? Math.max(0, Math.min(100, (np.position / np.duration) * 100)) : 0;
