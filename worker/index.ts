@@ -46,8 +46,29 @@ function err(message: string, status: number, code?: string): Response {
   return json({ ok: false, error: message, ...(code ? { code } : {}) }, status);
 }
 
+function requestOrigin(req: Request): string {
+  const url = new URL(req.url);
+  const fwdHost = (req.headers.get("x-forwarded-host") ?? "").split(",")[0].trim().toLowerCase();
+  const fwdProto = (req.headers.get("x-forwarded-proto") ?? "").split(",")[0].trim().toLowerCase();
+  const allowedHosts = new Set([
+    "lumos.745482.xyz",
+    "lumos-windows.falacylabs.workers.dev",
+    "localhost",
+    "127.0.0.1",
+  ]);
+  if (fwdHost) {
+    const bareHost = fwdHost.split(":")[0];
+    if (allowedHosts.has(bareHost)) {
+      const proto = fwdProto === "http" || fwdProto === "https" ? fwdProto : url.protocol.replace(":", "");
+      return `${proto}://${fwdHost}`;
+    }
+  }
+  return url.origin;
+}
+
 function accessCookieHeader(req: Request, value: string, maxAge = 60 * 60 * 24 * 30): string {
-  const secure = new URL(req.url).protocol === "https:";
+  const fwdProto = (req.headers.get("x-forwarded-proto") ?? "").split(",")[0].trim().toLowerCase();
+  const secure = fwdProto ? fwdProto === "https" : new URL(req.url).protocol === "https:";
   const attrs = [
     `${ACCESS_COOKIE}=${encodeURIComponent(value)}`,
     "Path=/",
@@ -745,7 +766,7 @@ export default {
         return await handleSpotifyCallback(req, env, url);
       } catch (e) {
         console.error("spotify callback error", e);
-        return Response.redirect(`${url.origin}/listen?spotify_error=server_error`, 302);
+        return Response.redirect(`${requestOrigin(req)}/listen?spotify_error=server_error`, 302);
       }
     }
 

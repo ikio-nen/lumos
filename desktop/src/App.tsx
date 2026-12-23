@@ -357,6 +357,13 @@ function ControlsView() {
   const wasOverlayShownRef = useRef(true);
   const [stageMode, setStageMode] = useState(false);
   const [stageGlow, setStageGlow] = useState(true);
+  const [stageBgArt, setStageBgArt] = useState(() => {
+    try {
+      return localStorage.getItem("lumos:stageBgArt") !== "0";
+    } catch {
+      return true;
+    }
+  });
   const [lyricTint, setLyricTint] = useState(() => {
     try {
       return localStorage.getItem("lumos:lyricTint") !== "0";
@@ -365,6 +372,16 @@ function ControlsView() {
     }
   });
   const [hudVisible, setHudVisible] = useState(true);
+
+  const toggleStageBgArt = useCallback(() => {
+    setStageBgArt((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("lumos:stageBgArt", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  }, []);
 
   const toggleLyricTint = useCallback(() => {
     setLyricTint((prev) => {
@@ -561,6 +578,9 @@ function ControlsView() {
       } else if (e.key.toLowerCase() === "g") {
         setStageGlow((g) => !g);
         pokeHud();
+      } else if (e.key.toLowerCase() === "b") {
+        toggleStageBgArt();
+        pokeHud();
       } else if (e.key.toLowerCase() === "t") {
         toggleLyricTint();
         pokeHud();
@@ -580,7 +600,7 @@ function ControlsView() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [stageMode, settings.fontPack, enterOrExitStage, patchSetting, pokeHud, toggleLyricTint, handleMediaAction]);
+  }, [stageMode, settings.fontPack, enterOrExitStage, patchSetting, pokeHud, toggleStageBgArt, toggleLyricTint, handleMediaAction]);
 
   async function handleLocalFiles(files: File[]) {
     const media = files.find((f) => f.type.startsWith("audio/") || LOCAL_AUDIO_EXT.test(f.name));
@@ -682,6 +702,12 @@ function ControlsView() {
         onMouseMove={pokeHud}
         onClick={pokeHud}
       >
+        {stageBgArt && activeArt && (
+          <div className="stage-bg-art" aria-hidden="true">
+            <img key={activeArt} src={activeArt} alt="" />
+            <div className="stage-bg-scrim" />
+          </div>
+        )}
         {stageGlow && (
           <Glow
             colors={glowColors}
@@ -716,6 +742,16 @@ function ControlsView() {
             </div>
           </div>
           <div className="stage-top-actions">
+            <button
+              type="button"
+              className={`d-chip${stageBgArt ? " active" : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleStageBgArt();
+              }}
+            >
+              {stageBgArt ? "bg art" : "black bg"}
+            </button>
             <button
               type="button"
               className={`d-chip${lyricTint ? " active" : ""}`}
@@ -897,7 +933,7 @@ function ControlsView() {
                 </button>
               ))}
             </div>
-            <span className="stage-hint">space play · t tint · 1/2/3 style · f font · g glow</span>
+            <span className="stage-hint">space play · b art · t tint · 1/2/3 style · f font · g glow</span>
           </div>
         </div>
       </div>
