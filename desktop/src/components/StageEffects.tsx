@@ -68,24 +68,24 @@ function ParticleCanvas({
 
     const drops =
       mode === "rain"
-        ? Array.from({ length: 58 }).map(() => ({
+        ? Array.from({ length: 84 }).map(() => ({
             x: Math.random() * w(),
             y: Math.random() * h(),
-            len: 14 + Math.random() * 26,
-            speed: 5 + Math.random() * 7,
-            alpha: 0.08 + Math.random() * 0.22,
+            len: 16 + Math.random() * 32,
+            speed: 6 + Math.random() * 8,
+            alpha: 0.16 + Math.random() * 0.32,
           }))
         : [];
 
     const motes =
       mode === "dust"
-        ? Array.from({ length: 42 }).map(() => ({
+        ? Array.from({ length: 56 }).map(() => ({
             x: Math.random() * w(),
             y: Math.random() * h(),
-            r: 1.2 + Math.random() * 3.4,
-            vx: (Math.random() - 0.5) * 0.35,
-            vy: -0.15 - Math.random() * 0.4,
-            alpha: 0.09 + Math.random() * 0.26,
+            r: 1.5 + Math.random() * 4.0,
+            vx: (Math.random() - 0.5) * 0.4,
+            vy: -0.18 - Math.random() * 0.45,
+            alpha: 0.14 + Math.random() * 0.34,
           }))
         : [];
 

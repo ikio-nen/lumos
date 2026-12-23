@@ -114,8 +114,9 @@ export function ChordsStrip({
         </div>
       ) : (
         <div className="chord-empty">
-          Drop a <span className="d-mono">.cho / .chopro / .crd</span> file (or paste chords in Controls) for
-          offline diagrams, or open chords in your browser:
+          No inline chords found in this song&apos;s lyrics. Songsterr &amp; Ultimate Guitar block
+          automatic fetching, so open chords directly below or drop a{" "}
+          <span className="d-mono">.cho / .chopro / .crd</span> file for offline diagrams:
         </div>
       )}
 

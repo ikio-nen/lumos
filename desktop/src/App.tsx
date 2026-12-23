@@ -397,7 +397,7 @@ function ControlsView() {
       const v = localStorage.getItem("lumos:stageTexture") as StageTexture | null;
       if (v && TEXTURE_OPTIONS.some((o) => o.id === v)) return v;
     } catch {}
-    return "none";
+    return "rain";
   });
   const [hudVisible, setHudVisible] = useState(true);
 
@@ -541,6 +541,13 @@ function ControlsView() {
     audioLevelRef,
     stageRef,
   );
+
+  // Automatically scan fetched lyrics for inline ChordPro chords unless the user pasted/dropped a sheet.
+  useEffect(() => {
+    if (chordDraft.trim() || !lines.length) return;
+    const auto = parseChordPro(lines.map((l) => l.text).join("\n"));
+    setChordSheet(auto.chords.length > 0 ? auto : null);
+  }, [lines, chordDraft]);
 
   const patchSetting = useCallback(
     async <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
@@ -785,6 +792,11 @@ function ControlsView() {
           <div className="stage-bg-art" aria-hidden="true">
             <img key={activeArt} src={activeArt} alt="" />
             <div className="stage-bg-scrim" />
+          </div>
+        )}
+        {stageBgArt && activeArt && (
+          <div className={`stage-glass-panel${effectiveStyle === "thread" ? " is-right" : ""}`} aria-hidden="true">
+            <img src={activeArt} alt="" />
           </div>
         )}
         <StageEffects
