@@ -1,0 +1,32 @@
+{
+  "name": "lumos-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal dark landing page and Cloudflare Workers/D1/R2/KV token-gated download portal for Lumos Windows. MIT licensed.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "wrangler dev",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "test": "node --no-warnings --test test/",
+    "db:migrate:local": "wrangler d1 migrations apply lumos-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply lumos-db --remote",
+    "cf:types": "wrangler types"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250401.0",
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "wrangler": "^4.10.0"
+  }
+}

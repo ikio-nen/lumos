@@ -1,0 +1,9 @@
+# Copy to .dev.vars for local `wrangler dev` (never commit .dev.vars).
+ADMIN_TOKEN=replace-with-long-random-admin-token
+ADMIN_SECRET=replace-with-long-random-admin-token
+TOKEN_SECRET=replace-with-long-random-32-byte-secret
+DOWNLOAD_SIGNING_SECRET=replace-with-long-random-signing-secret
+SPOTIFY_CLIENT_ID=
+SPOTIFY_CLIENT_SECRET=
+SPOTIFY_REDIRECT_URI=http://127.0.0.1:8787/auth/spotify/callback
+LRCLIB_BASE=https://lrclib.net

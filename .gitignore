@@ -1,0 +1,14 @@
+node_modules
+dist
+.wrangler
+.dev.vars
+.env*
+!.env.local.example
+*.tsbuildinfo
+shots/
+
+# Desktop (Tauri)
+desktop/node_modules
+desktop/dist
+desktop/src-tauri/target
+desktop/src-tauri/gen/schemas
