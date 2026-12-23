@@ -4,6 +4,7 @@ dist
 .dev.vars
 .env*
 !.env.local.example
+*.zip
 *.tsbuildinfo
 shots/
 
