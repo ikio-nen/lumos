@@ -13,6 +13,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { parseBlob } from "music-metadata";
 import { Glow } from "./components/Glow";
 import { Lyrics } from "./components/Lyrics";
+import { ChordsStrip } from "./components/ChordsPanel";
+import { parseChordPro, type ParsedChordSheet } from "./lib/chords";
 import { clock, guessFromFilename, lineAt, parseLrc, withWords, wordsAt, type Line } from "./lib/lrc";
 import { PRESETS } from "./lib/palette";
 import { lookupLyricsAndArt } from "./lib/lrclib";
@@ -364,6 +366,15 @@ function ControlsView() {
       return true;
     }
   });
+  const [showChords, setShowChords] = useState(() => {
+    try {
+      return localStorage.getItem("lumos:showChords") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [chordSheet, setChordSheet] = useState<ParsedChordSheet | null>(null);
+  const [chordDraft, setChordDraft] = useState("");
   const [lyricTint, setLyricTint] = useState(() => {
     try {
       return localStorage.getItem("lumos:lyricTint") !== "0";
@@ -372,6 +383,16 @@ function ControlsView() {
     }
   });
   const [hudVisible, setHudVisible] = useState(true);
+
+  const toggleShowChords = useCallback(() => {
+    setShowChords((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("lumos:showChords", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  }, []);
 
   const toggleStageBgArt = useCallback(() => {
     setStageBgArt((prev) => {
@@ -581,6 +602,9 @@ function ControlsView() {
       } else if (e.key.toLowerCase() === "b") {
         toggleStageBgArt();
         pokeHud();
+      } else if (e.key.toLowerCase() === "c") {
+        toggleShowChords();
+        pokeHud();
       } else if (e.key.toLowerCase() === "t") {
         toggleLyricTint();
         pokeHud();
@@ -600,11 +624,20 @@ function ControlsView() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [stageMode, settings.fontPack, enterOrExitStage, patchSetting, pokeHud, toggleStageBgArt, toggleLyricTint, handleMediaAction]);
+  }, [stageMode, settings.fontPack, enterOrExitStage, patchSetting, pokeHud, toggleStageBgArt, toggleShowChords, toggleLyricTint, handleMediaAction]);
 
   async function handleLocalFiles(files: File[]) {
     const media = files.find((f) => f.type.startsWith("audio/") || LOCAL_AUDIO_EXT.test(f.name));
     const lrcFile = files.find((f) => /\.lrc$/i.test(f.name));
+    const chordFile = files.find((f) => /\.(cho|chopro|crd|chordpro)$/i.test(f.name));
+    if (chordFile) {
+      const txt = await chordFile.text();
+      setChordDraft(txt);
+      setChordSheet(parseChordPro(txt));
+      setShowChords(true);
+      setLocalStatus(`Loaded chords: ${chordFile.name}`);
+      if (!media && !lrcFile) return;
+    }
     if (!media && lrcFile && localMetaRef.current) {
       const parsed = withWords(parseLrc(await lrcFile.text()));
       localMetaRef.current.lines = parsed;
@@ -744,6 +777,16 @@ function ControlsView() {
           <div className="stage-top-actions">
             <button
               type="button"
+              className={`d-chip${showChords ? " active" : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleShowChords();
+              }}
+            >
+              chords
+            </button>
+            <button
+              type="button"
               className={`d-chip${stageBgArt ? " active" : ""}`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -784,6 +827,18 @@ function ControlsView() {
             </button>
           </div>
         </div>
+
+        {showChords && (
+          <aside className="stage-chords-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="stage-chords-head">
+              <span className="d-kicker" style={{ margin: 0 }}>guitar chords</span>
+              <button type="button" className="d-chip" style={{ height: 24 }} onClick={toggleShowChords}>
+                close
+              </button>
+            </div>
+            <ChordsStrip sheet={chordSheet} title={activeTitle} artist={activeArtist} compact />
+          </aside>
+        )}
 
         <div className="stage-canvas">
           {lines.length > 0 ? (
@@ -933,7 +988,7 @@ function ControlsView() {
                 </button>
               ))}
             </div>
-            <span className="stage-hint">space play · b art · t tint · 1/2/3 style · f font · g glow</span>
+            <span className="stage-hint">space play · c chords · b art · t tint · 1/2/3 style · f font · g glow</span>
           </div>
         </div>
       </div>
@@ -1264,7 +1319,7 @@ function ControlsView() {
           >
             <input
               type="file"
-              accept="audio/*,video/mp4,.lrc,.mp3,.m4a,.flac,.wav,.ogg,.opus,.mp4"
+              accept="audio/*,video/mp4,.lrc,.cho,.chopro,.crd,.chordpro,.mp3,.m4a,.flac,.wav,.ogg,.opus,.mp4"
               multiple
               hidden
               onChange={(e: ChangeEvent<HTMLInputElement>) => {
@@ -1315,9 +1370,46 @@ function ControlsView() {
           />
         </section>
 
+        {/* Guitar Chords (offline ChordPro diagrams + browser lookup) */}
+        <section className="d-card">
+          <div className="row-between">
+            <div className="d-kicker" style={{ margin: 0 }}>06 · guitar chords</div>
+            <button
+              type="button"
+              className={`d-chip${showChords ? " active" : ""}`}
+              style={{ height: 26 }}
+              onClick={toggleShowChords}
+            >
+              {showChords ? "on (C)" : "off"}
+            </button>
+          </div>
+          {showChords && (
+            <div style={{ marginTop: 12 }}>
+              <ChordsStrip sheet={chordSheet} title={activeTitle} artist={activeArtist} />
+              <textarea
+                className="d-textarea"
+                rows={3}
+                value={chordDraft}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setChordDraft(v);
+                  setChordSheet(v.trim() ? parseChordPro(v) : null);
+                }}
+                placeholder={"Paste ChordPro or chords (e.g. [Am]Today is gonna [F]be the [G]day)"}
+              />
+            </div>
+          )}
+        </section>
+
         {/* System & Toggles */}
         <section className="d-card">
-          <div className="d-kicker">06 · system &amp; hotkeys</div>
+          <div className="d-kicker">07 · system &amp; hotkeys</div>
+          <ToggleRow
+            label="Guitar chords panel"
+            sub="Hotkey C in F11"
+            checked={showChords}
+            onChange={toggleShowChords}
+          />
           <ToggleRow
             label="Click-through overlay"
             sub="Ctrl+Shift+L"

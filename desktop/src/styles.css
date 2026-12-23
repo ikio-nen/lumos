@@ -1424,6 +1424,98 @@ body,
   padding-left: 4px;
 }
 
+/* ---------- Guitar Chords panel & Stage drawer ---------- */
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.chords-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.chord-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.chord-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 8px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #f4f2ee;
+}
+.chord-name {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--c-rim, #e8d8f5);
+}
+.chord-miss {
+  font-size: 9.5px;
+  color: #8f8a98;
+}
+.chord-svg {
+  width: 72px;
+  height: 60px;
+  display: block;
+}
+.chord-empty {
+  font-size: 12px;
+  color: #9e99a6;
+  line-height: 1.5;
+}
+.chord-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.d-textarea {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: #f4f2ee;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  resize: vertical;
+  outline: none;
+}
+.d-textarea:focus {
+  border-color: var(--c-a, #b06cd9);
+}
+.stage-chords-drawer {
+  position: fixed;
+  top: 72px;
+  right: 24px;
+  width: min(296px, calc(100vw - 48px));
+  max-height: calc(100vh - 210px);
+  overflow-y: auto;
+  z-index: 11;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(12, 12, 16, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-chords-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 @media (max-width: 560px) {
   .style-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
