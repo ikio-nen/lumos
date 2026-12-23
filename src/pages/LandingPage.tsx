@@ -331,7 +331,7 @@ export function LandingPage({
       <section className="gate-section">
         <div>
           <h2>ready to download?</h2>
-          <p>Enter the invite token sent to your email to unlock the about 1.3 MiB Windows installer.</p>
+          <p>Enter the invite token sent to your email to unlock the about 1.6 MiB Windows installer.</p>
         </div>
         <form className="pill-form gate-form" onSubmit={onGateSubmit}>
           <input

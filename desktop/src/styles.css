@@ -80,7 +80,8 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: transparent;
+  background: transparent !important;
+  background-color: transparent !important;
   color: #f4f2ee;
   font-family: "Segoe UI Variable", "Segoe UI", "Nirmala UI", "Noto Sans Bengali", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -125,7 +126,6 @@ body,
 .wash {
   position: fixed;
   pointer-events: none;
-  mix-blend-mode: screen;
   filter: blur(20px);
   opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.72);
 }
@@ -195,7 +195,6 @@ body,
   width: 24vmin;
   height: 24vmin;
   pointer-events: none;
-  mix-blend-mode: screen;
   filter: blur(20px);
   opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.8);
 }

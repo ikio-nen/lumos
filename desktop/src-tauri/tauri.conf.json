@@ -19,7 +19,7 @@
         "decorations": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
-        "fullscreen": true,
+        "fullscreen": false,
         "resizable": false,
         "focus": false,
         "shadow": false,
@@ -33,7 +33,7 @@
         "resizable": true,
         "decorations": true,
         "transparent": false,
-        "visible": false,
+        "visible": true,
         "center": true
       }
     ],

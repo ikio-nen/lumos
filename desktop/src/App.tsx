@@ -25,14 +25,13 @@ type LocalTrackEvent = {
 };
 
 export default function App() {
-  const [winLabel, setWinLabel] = useState<string>("overlay");
-  useEffect(() => {
+  const [winLabel] = useState<string>(() => {
     try {
-      setWinLabel(getCurrentWindow().label);
+      return getCurrentWindow().label;
     } catch {
-      setWinLabel("controls");
+      return "controls";
     }
-  }, []);
+  });
 
   return winLabel === "controls" ? <ControlsView /> : <OverlayView />;
 }
@@ -416,9 +415,14 @@ function ControlsView() {
     <div className="controls-root">
       <div className="controls-head">
         <h1>lumos. windows</h1>
-        <button className="c-btn primary" onClick={() => void invoke("set_overlay_visible", { visible: true })}>
-          Show Overlay
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className="c-btn primary" onClick={() => void invoke("set_overlay_visible", { visible: true })}>
+            Show Overlay
+          </button>
+          <button className="c-btn" onClick={() => void invoke("quit_app")}>
+            Quit
+          </button>
+        </div>
       </div>
 
       <div className="panel">
@@ -667,7 +671,7 @@ function ControlsView() {
           />
         </div>
         <div className="ctrl-row">
-          <span className="mono-sm">Ctrl+Shift+B overlay · Ctrl+Shift+L click-through · Esc hide</span>
+          <span className="mono-sm">Ctrl+Shift+B overlay · Ctrl+Shift+L click-through · Ctrl+Shift+Q quit</span>
           <button className="c-btn" onClick={() => void invoke("clear_cache_cmd")}>
             Clear cache
           </button>
