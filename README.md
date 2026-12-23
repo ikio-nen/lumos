@@ -44,8 +44,5 @@ Copy `.env.local.example` → `.env.local` (or `.dev.vars.example` → `.dev.var
 - `SPOTIFY_CLIENT_ID`
 - `SPOTIFY_CLIENT_SECRET`
 
-> **Hold push/deploy until Ikio approves.**
 
-## Licence
-
-MIT License — see [LICENSE](LICENSE). Derived from the MIT-licensed [VedSoni-dev/backlit](https://github.com/VedSoni-dev/backlit) reference only; original licence notice preserved. Not affiliated with Verci, Lumn, or Spotify.
+live site:-https://lumos-windows.falacylabs.workers.dev/download
