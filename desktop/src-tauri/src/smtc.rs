@@ -176,6 +176,70 @@ mod win {
     }
 }
 
+pub fn control_media(action: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Media::Control::{
+            GlobalSystemMediaTransportControlsSessionManager,
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus,
+        };
+        let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+            .map_err(|e| e.to_string())?
+            .get()
+            .map_err(|e| e.to_string())?;
+
+        let mut chosen = None;
+        if let Ok(sessions) = manager.GetSessions() {
+            for i in 0..sessions.Size().unwrap_or(0) {
+                if let Ok(s) = sessions.GetAt(i) {
+                    if let Ok(info) = s.GetPlaybackInfo() {
+                        if let Ok(status) = info.PlaybackStatus() {
+                            if status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing {
+                                chosen = Some(s);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let session = chosen
+            .or_else(|| manager.GetCurrentSession().ok())
+            .ok_or_else(|| "No active media session".to_string())?;
+
+        match action {
+            "prev" => {
+                session
+                    .TrySkipPreviousAsync()
+                    .map_err(|e| e.to_string())?
+                    .get()
+                    .map_err(|e| e.to_string())?;
+            }
+            "next" => {
+                session
+                    .TrySkipNextAsync()
+                    .map_err(|e| e.to_string())?
+                    .get()
+                    .map_err(|e| e.to_string())?;
+            }
+            "toggle" => {
+                session
+                    .TryTogglePlayPauseAsync()
+                    .map_err(|e| e.to_string())?
+                    .get()
+                    .map_err(|e| e.to_string())?;
+            }
+            other => return Err(format!("Unknown media action: {}", other)),
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = action;
+        Ok(())
+    }
+}
+
 pub fn spawn_smtc_loop(app: AppHandle, latest: Arc<Mutex<Option<NowPlayingPayload>>>) {
     thread::spawn(move || {
         #[cfg(target_os = "windows")]

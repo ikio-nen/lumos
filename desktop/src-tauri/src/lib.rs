@@ -64,6 +64,11 @@ fn quit_app(app: AppHandle) {
 }
 
 #[tauri::command]
+fn smtc_control(action: String) -> Result<(), String> {
+    smtc::control_media(&action)
+}
+
+#[tauri::command]
 fn get_settings(state: State<AppState>) -> AppSettings {
     state.settings.lock().map(|s| s.clone()).unwrap_or_default()
 }
@@ -336,6 +341,7 @@ pub fn run() {
             put_cached_lyrics,
             clear_cache_cmd,
             quit_app,
+            smtc_control,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

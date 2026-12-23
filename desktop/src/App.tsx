@@ -360,7 +360,45 @@ function ControlsView() {
   const [overlayShown, setOverlayShown] = useState(true);
   const [stageMode, setStageMode] = useState(false);
   const [stageGlow, setStageGlow] = useState(true);
+  const [lyricTint, setLyricTint] = useState(() => {
+    try {
+      return localStorage.getItem("lumos:lyricTint") !== "0";
+    } catch {
+      return true;
+    }
+  });
   const [hudVisible, setHudVisible] = useState(true);
+
+  const toggleLyricTint = useCallback(() => {
+    setLyricTint((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("lumos:lyricTint", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const handleMediaAction = useCallback(
+    async (action: "prev" | "toggle" | "next") => {
+      if (localOverride && audioRef.current) {
+        if (action === "toggle") {
+          if (audioRef.current.paused) void audioRef.current.play().catch(() => {});
+          else audioRef.current.pause();
+        } else if (action === "prev") {
+          audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 10);
+        } else if (action === "next") {
+          audioRef.current.currentTime = Math.min(
+            audioRef.current.duration || 0,
+            audioRef.current.currentTime + 10,
+          );
+        }
+        return;
+      }
+      await invoke("smtc_control", { action }).catch(() => {});
+    },
+    [localOverride],
+  );
 
   const localMetaRef = useRef<{
     title: string;
@@ -513,11 +551,26 @@ function ControlsView() {
       } else if (e.key.toLowerCase() === "g") {
         setStageGlow((g) => !g);
         pokeHud();
+      } else if (e.key.toLowerCase() === "t") {
+        toggleLyricTint();
+        pokeHud();
+      } else if (e.key === " ") {
+        e.preventDefault();
+        void handleMediaAction("toggle");
+        pokeHud();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        void handleMediaAction("prev");
+        pokeHud();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        void handleMediaAction("next");
+        pokeHud();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [stageMode, settings.fontPack, enterOrExitStage, patchSetting, pokeHud]);
+  }, [stageMode, settings.fontPack, enterOrExitStage, patchSetting, pokeHud, toggleLyricTint, handleMediaAction]);
 
   async function handleLocalFiles(files: File[]) {
     const media = files.find((f) => f.type.startsWith("audio/") || LOCAL_AUDIO_EXT.test(f.name));
@@ -614,7 +667,7 @@ function ControlsView() {
     return (
       <div
         ref={stageRef}
-        className={`stage-blackout${hudVisible ? " hud-on" : ""}`}
+        className={`stage-blackout${hudVisible ? " hud-on" : ""}${lyricTint ? " stage-tinted" : ""}`}
         style={themeVars}
         onMouseMove={pokeHud}
         onClick={pokeHud}
@@ -641,6 +694,16 @@ function ControlsView() {
             </div>
           </div>
           <div className="stage-top-actions">
+            <button
+              type="button"
+              className={`d-chip${lyricTint ? " active" : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleLyricTint();
+              }}
+            >
+              {lyricTint ? "tint colour" : "white text"}
+            </button>
             <button
               type="button"
               className={`d-chip${stageGlow ? " active" : ""}`}
@@ -693,52 +756,100 @@ function ControlsView() {
         </div>
 
         <div
-          className="stage-bottom-hud"
+          className="stage-bottom-wrap"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="stage-group" role="group" aria-label="Lyric mode">
-            {STYLE_OPTIONS.filter((s) => s.id !== "off").map((st) => (
+          {activeTitle && (
+            <div className="stage-transport">
               <button
-                key={st.id}
                 type="button"
-                className={`d-chip${effectiveStyle === st.id ? " active" : ""}`}
-                onClick={() => void patchSetting("lyricStyle", st.id)}
+                className="tr-btn"
+                aria-label="Previous track"
+                onClick={() => void handleMediaAction("prev")}
               >
-                {st.label}
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                  <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
+                </svg>
               </button>
-            ))}
-          </div>
-          <span className="stage-sep" aria-hidden="true" />
-          <div className="stage-group" role="group" aria-label="Font pack">
-            {FONT_OPTIONS.filter((f) => f.id !== "auto").map((fp) => (
               <button
-                key={fp.id}
                 type="button"
-                className={`d-chip${settings.fontPack === fp.id ? " active" : ""}`}
-                onClick={() => void patchSetting("fontPack", fp.id)}
+                className="tr-btn tr-play"
+                aria-label={activePlaying ? "Pause" : "Play"}
+                onClick={() => void handleMediaAction("toggle")}
               >
-                {fp.label}
+                {activePlaying ? (
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                    <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                )}
               </button>
-            ))}
-          </div>
-          <span className="stage-sep" aria-hidden="true" />
-          <div className="stage-group" role="group" aria-label="Mood preset">
-            {PRESET_LIST.map((p) => (
               <button
-                key={p.id}
                 type="button"
-                className={`d-chip orb-only${settings.palette === p.id ? " active" : ""}`}
-                title={p.id}
-                onClick={() => void patchSetting("palette", p.id)}
+                className="tr-btn"
+                aria-label="Next track"
+                onClick={() => void handleMediaAction("next")}
               >
-                <span
-                  className="d-orb"
-                  style={{ background: `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})` }}
-                />
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                  <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+                </svg>
               </button>
-            ))}
+              <span className="tr-time">{clock(np?.position ?? 0)}</span>
+              <div className="tr-progress">
+                <div className="tr-progress-fill" style={{ width: `${progressPct}%` }} />
+              </div>
+              <span className="tr-time">{clock(np?.duration ?? 0)}</span>
+            </div>
+          )}
+
+          <div className="stage-bottom-hud">
+            <div className="stage-group" role="group" aria-label="Lyric mode">
+              {STYLE_OPTIONS.filter((s) => s.id !== "off").map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  className={`d-chip${effectiveStyle === st.id ? " active" : ""}`}
+                  onClick={() => void patchSetting("lyricStyle", st.id)}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+            <span className="stage-sep" aria-hidden="true" />
+            <div className="stage-group" role="group" aria-label="Font pack">
+              {FONT_OPTIONS.filter((f) => f.id !== "auto").map((fp) => (
+                <button
+                  key={fp.id}
+                  type="button"
+                  className={`d-chip${settings.fontPack === fp.id ? " active" : ""}`}
+                  onClick={() => void patchSetting("fontPack", fp.id)}
+                >
+                  {fp.label}
+                </button>
+              ))}
+            </div>
+            <span className="stage-sep" aria-hidden="true" />
+            <div className="stage-group" role="group" aria-label="Mood preset">
+              {PRESET_LIST.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`d-chip orb-only${settings.palette === p.id ? " active" : ""}`}
+                  title={p.id}
+                  onClick={() => void patchSetting("palette", p.id)}
+                >
+                  <span
+                    className="d-orb"
+                    style={{ background: `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})` }}
+                  />
+                </button>
+              ))}
+            </div>
+            <span className="stage-hint">space play · t tint · 1/2/3 style · f font · g glow</span>
           </div>
-          <span className="stage-hint">1/2/3 style · f font · g glow · esc exit</span>
         </div>
       </div>
     );
@@ -814,6 +925,52 @@ function ControlsView() {
                 </div>
                 <div className="np-progress">
                   <div className="np-progress-fill" style={{ width: `${progressPct}%` }} />
+                </div>
+                <div className="np-controls">
+                  <button
+                    type="button"
+                    className="tr-btn sm"
+                    aria-label="Previous track"
+                    onClick={() => void handleMediaAction("prev")}
+                  >
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                      <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="tr-btn tr-play sm"
+                    aria-label={activePlaying ? "Pause" : "Play"}
+                    onClick={() => void handleMediaAction("toggle")}
+                  >
+                    {activePlaying ? (
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                        <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="tr-btn sm"
+                    aria-label="Next track"
+                    onClick={() => void handleMediaAction("next")}
+                  >
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                      <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className={`d-chip${lyricTint ? " active" : ""}`}
+                    onClick={toggleLyricTint}
+                    style={{ marginLeft: "auto", height: 26 }}
+                  >
+                    {lyricTint ? "lyric tint" : "white text"}
+                  </button>
                 </div>
               </div>
             </div>
