@@ -22,9 +22,10 @@ export function navigate(to: string) {
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => normalizePath(window.location.pathname));
-  const [accent, setAccent] = useState<string[]>(["#ff2fb3", "#8f3dff", "#ff6a3d"]);
+  const [accent, setAccent] = useState<string[]>(["#b06cd9", "#c95b7a", "#e8d8f5"]);
   const [intense, setIntense] = useState(false);
   const [lowGpu, setLowGpu] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
     const onPop = () => setRoute(normalizePath(window.location.pathname));
@@ -32,10 +33,17 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 18);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const rimStyle = {
-    "--accent-1": accent[0] ?? "#ff2fb3",
-    "--accent-2": accent[1] ?? "#8f3dff",
-    "--accent-3": accent[2] ?? "#ff6a3d",
+    "--accent-1": accent[0] ?? "#b06cd9",
+    "--accent-2": accent[1] ?? "#c95b7a",
+    "--accent-3": accent[2] ?? "#e8d8f5",
   } as CSSProperties;
 
   const link = (href: Route, label: string) => (
@@ -52,33 +60,40 @@ export default function App() {
   );
 
   return (
-    <>
+    <div className="app-root" style={rimStyle}>
       <div
         className={`ambient-rim${intense ? " intense" : ""}${lowGpu ? " low-gpu" : ""}`}
-        style={rimStyle}
         aria-hidden="true"
-      />
+      >
+        <div className="ar-wash ar-t" />
+        <div className="ar-wash ar-b" />
+        <div className="ar-wash ar-l" />
+        <div className="ar-wash ar-r" />
+        <div className="ar-rim" />
+      </div>
       <div className="shell">
-        <header className="nav">
-          <a
-            href="/"
-            className="brand"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate("/");
-            }}
-          >
-            <img src="/icon.svg" alt="" />
-            lumos.
-          </a>
-          <nav className="nav-links" aria-label="Primary">
-            {link("/download", "download")}
-            {link("/listen", "listen")}
-            {link("/docs", "docs")}
-          </nav>
+        <header className={`nav-sticky${scrolled ? " is-scrolled" : ""}`}>
+          <div className="nav">
+            <a
+              href="/"
+              className="brand"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/");
+              }}
+            >
+              <img src="/icon.svg" alt="" />
+              lumos.
+            </a>
+            <nav className="nav-links" aria-label="Primary">
+              {link("/download", "download")}
+              {link("/listen", "listen")}
+              {link("/docs", "docs")}
+            </nav>
+          </div>
         </header>
 
-        <main className="main">
+        <main className={`main${route === "/" ? " main-landing" : ""}`}>
           {route === "/" && (
             <LandingPage onPalette={setAccent} onPlayingChange={setIntense} />
           )}
@@ -95,11 +110,18 @@ export default function App() {
           {route === "/admin" && <AdminPage />}
         </main>
 
-        <footer className="footer">
-          <span>lumos. · MIT licence · derived from VedSoni-dev/backlit · not affiliated with Lumn, Verci, or Spotify</span>
-          <span>fullscreen. no video. just music.</span>
+        <footer className="footer-wrap">
+          <div className="footer">
+            <span>lumos. · MIT licence · derived from VedSoni-dev/backlit · not affiliated with Lumn, Verci, or Spotify</span>
+            <span>fullscreen. no video. just music.</span>
+          </div>
+          {route === "/" && (
+            <div className="footer-wordmark" aria-hidden="true">
+              lumos.
+            </div>
+          )}
         </footer>
       </div>
-    </>
+    </div>
   );
 }
