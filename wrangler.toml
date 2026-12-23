@@ -1,0 +1,45 @@
+# Lumos Windows — Cloudflare Workers + Static Assets + D1 + R2 + KV
+# HOLD DEPLOY UNTIL IKIO APPROVES.
+#
+# Secrets (never commit — set via `wrangler secret put <NAME>` or `.dev.vars` locally):
+#   ADMIN_TOKEN              Bearer token required by /api/admin/* (ADMIN_SECRET also accepted)
+#   TOKEN_SECRET             Master secret for AES-256-GCM encryption of Spotify tokens in D1
+#   DOWNLOAD_SIGNING_SECRET  HMAC-SHA256 secret used to sign temporary /api/dl URLs
+#   SPOTIFY_CLIENT_ID        Spotify Developer App Client ID (Dev Mode: up to 5 allowlisted users)
+#   SPOTIFY_CLIENT_SECRET    Spotify Developer App Client Secret
+#
+# Remote resources (create only when approved):
+#   npx wrangler d1 create lumos-db
+#   npx wrangler r2 bucket create lumos-installers
+#   npx wrangler kv namespace create CONFIG
+# Then replace the placeholder IDs below.
+
+name = "lumos-windows"
+main = "worker/index.ts"
+compatibility_date = "2025-04-01"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/auth/*"]
+
+[vars]
+APP_NAME = "lumos."
+SIGNED_URL_TTL_SECONDS = "300"
+LRCLIB_BASE = "https://lrclib.net"
+SPOTIFY_REDIRECT_URI = "https://your-domain/auth/spotify/callback"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lumos-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "INSTALLERS"
+bucket_name = "lumos-installers"
+
+[[kv_namespaces]]
+binding = "CONFIG"
+id = "00000000000000000000000000000000"
