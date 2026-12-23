@@ -1,7 +1,71 @@
-@property --spin {
-  syntax: "<angle>";
+/* Local OFL-1.1 woff2 fonts (100% offline, zero CDN requests, ~131 KB total) */
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/manrope-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Anton";
+  src: url("/fonts/anton-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif-italic-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nunito";
+  src: url("/fonts/nunito-800-latin.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@property --edge-top {
+  syntax: "<color>";
   inherits: true;
-  initial-value: 0deg;
+  initial-value: #b06cd9;
+}
+@property --edge-bottom {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #c95b7a;
+}
+@property --edge-left {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #b06cd9;
+}
+@property --edge-right {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #c95b7a;
+}
+@property --rim-core {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e8d8f5;
 }
 
 * {
@@ -18,13 +82,13 @@ body,
   overflow: hidden;
   background: transparent;
   color: #f4f2ee;
-  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: "Segoe UI Variable", "Segoe UI", "Nirmala UI", "Noto Sans Bengali", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 /* ---------- Overlay Window (fullscreen, transparent, click-through) ---------- */
 .overlay-root {
-  --lvl: 0.25;
+  --lvl: 0.35;
   position: fixed;
   inset: 0;
   background: transparent;
@@ -32,58 +96,148 @@ body,
   overflow: hidden;
 }
 
+/* Rim + soft edge-wash glow. No spinning conic gradient, no masked thick rings.
+   Beat (`--lvl`) modulates brightness ONLY, never thickness, depth, or blur. */
 .glow {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 1;
-  animation: spin 18s linear infinite;
+  opacity: var(--rest, 0);
+  transition:
+    opacity 1.2s ease,
+    --edge-top 800ms ease,
+    --edge-bottom 800ms ease,
+    --edge-left 800ms ease,
+    --edge-right 800ms ease,
+    --rim-core 800ms ease;
+  --wash-mult: calc(0.82 + var(--lvl) * 0.36);
+  --rim-mult: calc(0.75 + var(--lvl) * 0.25);
 }
 .glow.still,
 .glow.low-gpu {
-  animation: none;
+  --wash-mult: 0.85;
+  --rim-mult: 0.78;
 }
-.glow-layer {
-  position: absolute;
+
+/* Four soft exponential edge washes (~15.5vmin depth, fully gone by <=160px on 1080p).
+   Stops carry the exponential curve; alpha tightened ~20% so white docs stay pure white. */
+.wash {
+  position: fixed;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  filter: blur(20px);
+  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.72);
+}
+.glow.low-gpu .wash {
+  filter: blur(16px);
+  opacity: calc(var(--pow, 0.54) * 0.44);
+}
+
+.wash-t {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 15.5vmin;
+  background: linear-gradient(
+    to bottom,
+    var(--edge-top) 0%,
+    color-mix(in srgb, var(--edge-top) 45%, transparent) 16%,
+    color-mix(in srgb, var(--edge-top) 14%, transparent) 42%,
+    transparent 85%
+  );
+}
+.wash-b {
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 15.5vmin;
+  background: linear-gradient(
+    to top,
+    var(--edge-bottom) 0%,
+    color-mix(in srgb, var(--edge-bottom) 45%, transparent) 16%,
+    color-mix(in srgb, var(--edge-bottom) 14%, transparent) 42%,
+    transparent 85%
+  );
+}
+.wash-l {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 15.5vmin;
+  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.62);
+  background: linear-gradient(
+    to right,
+    var(--edge-left) 0%,
+    color-mix(in srgb, var(--edge-left) 42%, transparent) 16%,
+    color-mix(in srgb, var(--edge-left) 12%, transparent) 42%,
+    transparent 85%
+  );
+}
+.wash-r {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 15.5vmin;
+  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.62);
+  background: linear-gradient(
+    to left,
+    var(--edge-right) 0%,
+    color-mix(in srgb, var(--edge-right) 42%, transparent) 16%,
+    color-mix(in srgb, var(--edge-right) 12%, transparent) 42%,
+    transparent 85%
+  );
+}
+
+/* Soft corner pools prevent pinched corners where two washes meet. */
+.corner {
+  position: fixed;
+  width: 24vmin;
+  height: 24vmin;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  filter: blur(20px);
+  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.8);
+}
+.corner-tl {
+  top: -7vmin;
+  left: -7vmin;
+  background: radial-gradient(circle, color-mix(in srgb, var(--edge-top) 20%, transparent) 0%, transparent 68%);
+}
+.corner-tr {
+  top: -7vmin;
+  right: -7vmin;
+  background: radial-gradient(circle, color-mix(in srgb, var(--edge-right) 20%, transparent) 0%, transparent 68%);
+}
+.corner-bl {
+  bottom: -7vmin;
+  left: -7vmin;
+  background: radial-gradient(circle, color-mix(in srgb, var(--edge-left) 20%, transparent) 0%, transparent 68%);
+}
+.corner-br {
+  bottom: -7vmin;
+  right: -7vmin;
+  background: radial-gradient(circle, color-mix(in srgb, var(--edge-bottom) 20%, transparent) 0%, transparent 68%);
+}
+
+/* Bright thin rim core (2px crisp core, saturated band <= 12px, falloff gone by <=160px). */
+.rim {
+  position: fixed;
   inset: 0;
+  border-radius: 20px;
+  pointer-events: none;
+  opacity: calc(min(1, var(--pow, 0.54) * 1.65) * var(--rim-mult));
+  box-shadow:
+    inset 0 0 2px var(--rim-core),
+    inset 0 0 4px color-mix(in srgb, var(--rim-core) 75%, transparent),
+    inset 0 0 11px var(--edge-top),
+    inset 0 0 32px color-mix(in srgb, var(--edge-left) 32%, transparent),
+    inset 0 0 78px color-mix(in srgb, var(--edge-bottom) 12%, transparent);
 }
-.glow .ring {
-  position: absolute;
-  inset: 0;
-  background: var(--grad);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-.glow .bloom {
-  filter: blur(calc(var(--th) * 2.4));
-  opacity: calc((0.22 + var(--lvl) * 0.55) * var(--pow));
-}
-.glow .bloom .ring {
-  padding: calc(var(--th) * (2.0 + var(--lvl) * 1.4));
-}
-.glow .soft {
-  filter: blur(calc(var(--th) * 0.8));
-  opacity: calc((0.46 + var(--lvl) * 0.5) * var(--pow));
-}
-.glow .soft .ring {
-  padding: calc(var(--th) * (0.85 + var(--lvl) * 0.55));
-}
-.glow .edge {
-  filter: blur(1.5px);
-  opacity: calc((0.72 + var(--lvl) * 0.28) * var(--pow));
-}
-.glow .edge .ring {
-  padding: calc(var(--th) * 0.18 + 1px);
-}
-.glow.low-gpu .soft {
-  filter: blur(14px);
-  opacity: calc((0.35 + var(--lvl) * 0.35) * var(--pow));
-}
-@keyframes spin {
-  to {
-    --spin: 360deg;
-  }
+.glow.low-gpu .rim {
+  box-shadow:
+    inset 0 0 2px color-mix(in srgb, var(--rim-core) 85%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--edge-top) 65%, transparent);
 }
 
 .overlay-stage {
@@ -130,123 +284,202 @@ body,
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.8);
 }
 
-/* Karaoke fill */
-.k-line {
+/* Word lighting (shared across Sing, Thread, Poster) — opacity + blur + spring scale, no hard wipe */
+.lw {
+  display: inline-block;
+  margin-right: 0.24em;
+  opacity: 0.34;
+  filter: blur(1.5px);
+  transform: scale(1);
+  transform-origin: center bottom;
+  transition:
+    opacity 220ms cubic-bezier(0.2, 0.9, 0.25, 1.15),
+    filter 220ms cubic-bezier(0.2, 0.9, 0.25, 1.15),
+    transform 220ms cubic-bezier(0.2, 0.9, 0.25, 1.15),
+    text-shadow 220ms ease;
+}
+.lw:last-child {
+  margin-right: 0;
+}
+.lw.sung {
+  opacity: 0.88;
+  filter: none;
+  transform: scale(1);
+}
+.lw.now {
+  opacity: 1;
+  transform: scale(1.04);
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--lyric-accent) 45%, transparent));
+}
+
+/* Line-change entrance: rise 14px + unblur 6px -> 0 over 320ms */
+.line-in {
+  animation: line-enter 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes line-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+/* Sing — merged focal line, poster wrap (18ch), reserved two-line height */
+.stage-lyrics.sing {
+  max-width: 100%;
+  gap: 12px;
+}
+.sing-slot {
+  min-height: calc(clamp(40px, 5vw, 76px) * var(--lyric-scale, 1) * 2.35);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.sing-line {
   margin: 0;
-  font-size: calc(clamp(32px, 4.6vw, 72px) * var(--lyric-scale, 1));
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
+  max-width: 18ch;
+  font-size: calc(clamp(40px, 5vw, 76px) * var(--lyric-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  color: #fff;
   text-shadow: 0 6px 32px rgba(0, 0, 0, 0.78);
 }
-.kw {
-  background: linear-gradient(
-    90deg,
-    #ffffff var(--fill, 0%),
-    rgba(255, 255, 255, 0.34) var(--fill, 0%)
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  transition: filter 0.15s ease;
+.sing-line .soon {
+  opacity: 0.36;
 }
-.kw.done {
-  background: none;
-  color: #ffffff;
-}
-.kw.active {
-  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--lyric-accent) 65%, transparent));
-}
-.k-next,
-.big-next {
+.sing-next {
   margin: 0;
-  font-size: calc(clamp(18px, 2vw, 28px) * var(--lyric-scale, 1));
-  color: rgba(244, 242, 238, 0.45);
+  min-height: 1.4em;
+  font-size: calc(clamp(40px, 5vw, 76px) * var(--lyric-scale, 1) * 0.4);
+  color: rgba(244, 242, 238, 0.38);
   font-weight: 500;
   letter-spacing: -0.02em;
   text-shadow: 0 4px 20px rgba(0, 0, 0, 0.7);
 }
 
-/* Big line */
-.big-line {
-  margin: 0;
-  font-size: calc(clamp(32px, 4.6vw, 72px) * var(--lyric-scale, 1));
-  line-height: 1.1;
-  font-weight: 700;
-  letter-spacing: -0.035em;
+/* Poster — stacked huge words (1-2 per row), active word full white, others 30% */
+.poster-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(clamp(8px, 1vw, 16px) * var(--lyric-scale, 1));
+}
+.poster-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(clamp(18px, 2.4vw, 38px) * var(--lyric-scale, 1));
+}
+.poster-word {
+  display: inline-block;
+  font-size: calc(clamp(54px, 7.6vw, 112px) * var(--lyric-scale, 1));
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
   color: #fff;
-  text-shadow: 0 6px 32px rgba(0, 0, 0, 0.78);
+  opacity: 0.3;
+  filter: blur(1.5px);
+  transform: scale(1);
+  transition:
+    opacity 220ms cubic-bezier(0.2, 0.9, 0.25, 1.15),
+    filter 220ms cubic-bezier(0.2, 0.9, 0.25, 1.15),
+    transform 220ms cubic-bezier(0.2, 0.9, 0.25, 1.15);
+  text-shadow: 0 8px 36px rgba(0, 0, 0, 0.75);
 }
-.big-line .soon,
-.k-line .soon {
-  color: rgba(255, 255, 255, 0.4);
+.poster-word.sung {
+  opacity: 0.88;
+  filter: none;
 }
-.bw {
-  color: rgba(255, 255, 255, 0.32);
-  transition: color 0.2s ease;
+.poster-word.now {
+  opacity: 1;
+  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--lyric-accent) 45%, transparent));
+  transform: scale(1.04);
 }
-.bw.sung {
-  color: #fff;
+.poster-word.soon {
+  opacity: 0.35;
+  filter: none;
+  font-size: calc(clamp(38px, 5vw, 72px) * var(--lyric-scale, 1));
 }
 
-/* Bubbles */
-.bubbles {
+/* Thread — left-aligned message thread anchored bottom-left above the taskbar */
+.stage-lyrics.thread {
+  width: min(420px, 100%);
+  margin-left: 0;
+  margin-right: auto;
+  margin-top: auto;
+  margin-bottom: 14px;
+  align-items: flex-start;
+  text-align: left;
+}
+.thread-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  align-items: center;
+  align-items: flex-start;
+  width: 100%;
 }
-.b-wrap {
-  transition: opacity 0.4s ease;
+.t-wrap {
+  transition: opacity 280ms ease;
+  max-width: 100%;
 }
-.b-wrap[data-age="1"] {
+.t-wrap[data-age="1"] {
   opacity: 0.68;
 }
-.b-wrap[data-age="2"] {
+.t-wrap[data-age="2"] {
   opacity: 0.42;
 }
-.b-wrap[data-age="3"] {
+.t-wrap[data-age="3"] {
   opacity: 0.22;
 }
-.b-wrap[data-age="4"] {
+.t-wrap[data-age="4"] {
   opacity: 0.08;
 }
-.bubble {
-  padding: 10px 18px;
-  border-radius: 20px;
-  font-size: calc(clamp(18px, 2vw, 32px) * var(--lyric-scale, 1));
+.t-bubble {
+  padding: 2px 0;
+  font-size: calc(clamp(17px, 1.65vw, 26px) * var(--lyric-scale, 1));
   font-weight: 600;
-  background: rgba(16, 15, 20, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: rgba(244, 242, 238, 0.92);
+  text-shadow:
+    0 2px 12px rgba(0, 0, 0, 0.85),
+    0 6px 28px rgba(0, 0, 0, 0.65);
 }
-.bubble.now {
-  border-color: rgba(255, 255, 255, 0.28);
+.t-bubble.now {
   color: #fff;
+  font-weight: 700;
+  text-shadow:
+    0 0 20px color-mix(in srgb, var(--lyric-accent) 35%, transparent),
+    0 2px 14px rgba(0, 0, 0, 0.9),
+    0 6px 28px rgba(0, 0, 0, 0.7);
 }
-.bubble.waiting {
+.t-bubble.waiting {
   color: rgba(255, 255, 255, 0.45);
 }
-.w {
-  display: inline-block;
-  white-space: pre;
+.t-words .lw {
+  margin-right: 0.22em;
 }
-.w.new {
-  color: #fff;
+.t-words .lw:last-child {
+  margin-right: 0;
 }
 
 .dots {
   display: inline-flex;
   gap: 8px;
+  opacity: 0.4;
 }
 .dots i {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #fff;
-  opacity: 0.5;
-  animation: dot 1.2s ease-in-out infinite;
+  animation: dot 1.4s ease-in-out infinite;
 }
 .dots i:nth-child(2) {
   animation-delay: 0.18s;
@@ -256,9 +489,85 @@ body,
 }
 @keyframes dot {
   50% {
-    opacity: 1;
-    transform: translateY(-4px);
+    opacity: 0.55;
+    transform: translateY(-3px);
   }
+}
+
+/* ---------- Five OFL font packs (latin woff2 + Devanagari/Bangla system fallback) ---------- */
+.fp-calm {
+  --fp-family: "Manrope", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+  --fp-weight: 600;
+  --fp-tracking: -0.028em;
+  --fp-transform: none;
+}
+.fp-poster {
+  --fp-family: "Anton", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", Impact, sans-serif;
+  --fp-weight: 400;
+  --fp-tracking: -0.01em;
+  --fp-transform: uppercase;
+}
+.fp-mono {
+  --fp-family: "JetBrains Mono", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", ui-monospace, monospace;
+  --fp-weight: 500;
+  --fp-tracking: -0.02em;
+  --fp-transform: none;
+}
+.fp-serif {
+  --fp-family: "Instrument Serif", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", Georgia, serif;
+  --fp-weight: 400;
+  --fp-tracking: -0.012em;
+  --fp-transform: none;
+}
+.fp-round {
+  --fp-family: "Nunito", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+  --fp-weight: 800;
+  --fp-tracking: -0.02em;
+  --fp-transform: none;
+}
+
+.stage-lyrics .sing-line,
+.stage-lyrics .sing-next,
+.stage-lyrics .poster-word,
+.stage-lyrics .t-bubble {
+  font-family: var(--fp-family, "Manrope", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", sans-serif);
+  font-weight: var(--fp-weight, 600);
+  letter-spacing: var(--fp-tracking, -0.028em);
+  text-transform: var(--fp-transform, none);
+}
+.stage-lyrics.fp-serif .sing-line,
+.stage-lyrics.fp-serif .poster-word {
+  font-size: calc(clamp(48px, 6.2vw, 94px) * var(--lyric-scale, 1));
+  line-height: 1.04;
+}
+.stage-lyrics.fp-serif .lw,
+.stage-lyrics.fp-serif .poster-word {
+  padding-right: 0.08em;
+}
+.stage-lyrics.fp-serif .lw::after,
+.stage-lyrics.fp-serif .poster-word::after {
+  content: attr(data-text);
+  display: block;
+  font-style: italic;
+  height: 0;
+  visibility: hidden;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.stage-lyrics.fp-serif .lw.now,
+.stage-lyrics.fp-serif .poster-word.now {
+  font-style: italic;
+}
+.stage-lyrics.fp-poster .sing-line {
+  max-width: 14ch;
+  line-height: 1.04;
+}
+.stage-lyrics.fp-poster .poster-row {
+  gap: calc(clamp(20px, 2.6vw, 42px) * var(--lyric-scale, 1));
+}
+.stage-lyrics.fp-mono .t-bubble {
+  font-size: calc(clamp(15px, 1.35vw, 20px) * var(--lyric-scale, 1));
 }
 
 .interactive-hint {

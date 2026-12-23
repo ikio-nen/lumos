@@ -346,6 +346,44 @@ async function handleAccessLogout(req: Request): Promise<Response> {
   return json({ ok: true }, 200, headers);
 }
 
+function isAllowedInstallerUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && parsed.hostname === "api.github.com";
+  } catch {
+    return false;
+  }
+}
+
+async function fetchGitHubReleaseAsset(urlStr: string, githubToken?: string): Promise<Response> {
+  if (!isAllowedInstallerUrl(urlStr)) {
+    return err("Installer URL host is not allowed (must be https://api.github.com/...).", 400, "invalid_installer_url");
+  }
+  const apiHeaders = new Headers({
+    accept: "application/octet-stream",
+    "user-agent": "lumos-worker",
+  });
+  if (githubToken?.trim()) {
+    apiHeaders.set("authorization", `Bearer ${githubToken.trim()}`);
+  }
+  const first = await fetch(urlStr, {
+    headers: apiHeaders,
+    redirect: "manual",
+  });
+  if (first.status >= 300 && first.status < 400) {
+    const loc = first.headers.get("location");
+    if (!loc || !loc.startsWith("https://")) {
+      return err("Upstream redirect missing HTTPS location.", 502, "installer_upstream_error");
+    }
+    // Never forward Authorization to the redirected storage host (e.g. S3/GitHub objects).
+    return fetch(loc, {
+      headers: { "user-agent": "lumos-worker" },
+      redirect: "follow",
+    });
+  }
+  return first;
+}
+
 async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<Response> {
   const secret = signingSecret(env);
   if (!secret) {
@@ -390,9 +428,57 @@ async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<R
     return err("Token is no longer active.", 403, state);
   }
 
-  const obj = await env.INSTALLERS.get(r2Key);
-  if (!obj) {
-    return err("Installer binary is not uploaded to R2 yet.", 404, "installer_missing");
+  const safeFilename = cfg.installerFilename.replace(/[^a-zA-Z0-9._-]/g, "_") || "Lumos-Setup.exe";
+  const headers = new Headers();
+  let streamBody: ReadableStream | null = null;
+  let sizeBytes: number | null = null;
+
+  // Option A (primary, no R2 / no billing): serve gated Workers Static Asset from /_private/.
+  // Direct HTTP requests to /_private/* are blocked with 404 in fetch().
+  const cleanKey = r2Key.replace(/^\/+/, "");
+  if (!cleanKey.includes("..")) {
+    const assetUrl = new URL(`/_private/${cleanKey}`, req.url);
+    const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString()));
+    if (assetRes.ok && assetRes.body) {
+      streamBody = assetRes.body;
+      const lenHeader = Number(assetRes.headers.get("content-length") ?? "");
+      sizeBytes = Number.isFinite(lenHeader) && lenHeader > 0 ? lenHeader : cfg.installerSizeBytes;
+    }
+  }
+
+  // Optional R2 binding (kept disabled by default).
+  if (!streamBody && env.INSTALLERS) {
+    const obj = await env.INSTALLERS.get(r2Key);
+    if (obj) {
+      obj.writeHttpMetadata(headers);
+      streamBody = obj.body;
+      sizeBytes = obj.size;
+    }
+  }
+
+  // Hardened fallback: proxy-stream from an allowlisted api.github.com release asset URL
+  // stored in KV, using manual redirect so GITHUB_TOKEN never leaves api.github.com.
+  if (!streamBody && cfg.installerUrl) {
+    const upstream = await fetchGitHubReleaseAsset(cfg.installerUrl, env.GITHUB_TOKEN);
+    if (!upstream.ok || !upstream.body) {
+      if (upstream.headers.get("content-type")?.includes("application/json")) return upstream;
+      return err(
+        `Upstream installer download failed (${upstream.status}).`,
+        502,
+        "installer_upstream_error",
+      );
+    }
+    streamBody = upstream.body;
+    const lenHeader = Number(upstream.headers.get("content-length") ?? "");
+    sizeBytes = Number.isFinite(lenHeader) && lenHeader > 0 ? lenHeader : cfg.installerSizeBytes;
+  }
+
+  if (!streamBody) {
+    return err(
+      "Installer binary is not configured yet. Set an Installer URL in /admin.",
+      404,
+      "installer_missing",
+    );
   }
 
   const now = Date.now();
@@ -406,21 +492,18 @@ async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<R
     version: cfg.latestVersion,
     r2Key,
     status: "completed",
-    bytes: obj.size,
+    bytes: sizeBytes,
     req,
   });
 
-  const safeFilename = cfg.installerFilename.replace(/[^a-zA-Z0-9._-]/g, "_") || "Lumos-Setup.exe";
-  const headers = new Headers();
-  obj.writeHttpMetadata(headers);
   headers.set("content-type", "application/octet-stream");
   headers.set("content-disposition", `attachment; filename="${safeFilename}"`);
-  headers.set("content-length", String(obj.size));
-  headers.set("cache-control", "no-store");
+  if (sizeBytes !== null) headers.set("content-length", String(sizeBytes));
+  headers.set("cache-control", "private, no-store");
   headers.set("x-content-type-options", "nosniff");
   if (cfg.installerSha256) headers.set("x-lumos-sha256", cfg.installerSha256);
 
-  return new Response(obj.body, { status: 200, headers });
+  return new Response(streamBody, { status: 200, headers });
 }
 
 // ---------- Admin API ----------
@@ -601,6 +684,21 @@ async function handleAdminPutConfig(req: Request, env: Env): Promise<Response> {
   const body = await readJson<Partial<AppConfig>>(req);
   if (!body) return err("Invalid JSON body.", 400);
   const current = await getAppConfig(env);
+  let nextInstallerUrl = current.installerUrl;
+  if (typeof body.installerUrl === "string") {
+    const trimmed = body.installerUrl.trim();
+    if (trimmed === "") {
+      nextInstallerUrl = "";
+    } else if (isAllowedInstallerUrl(trimmed)) {
+      nextInstallerUrl = trimmed.slice(0, 500);
+    } else {
+      return err(
+        "Installer URL must be empty or an https://api.github.com/repos/.../releases/assets/<id> URL.",
+        400,
+        "invalid_installer_url",
+      );
+    }
+  }
   const next: AppConfig = {
     latestVersion:
       typeof body.latestVersion === "string" && body.latestVersion.trim()
@@ -610,6 +708,7 @@ async function handleAdminPutConfig(req: Request, env: Env): Promise<Response> {
       typeof body.installerKey === "string" && /^[a-zA-Z0-9._\-\/]+$/.test(body.installerKey.trim())
         ? body.installerKey.trim().slice(0, 160)
         : current.installerKey,
+    installerUrl: nextInstallerUrl,
     installerFilename:
       typeof body.installerFilename === "string" && body.installerFilename.trim()
         ? body.installerFilename.trim().slice(0, 120)
@@ -648,6 +747,11 @@ export default {
         console.error("spotify callback error", e);
         return Response.redirect(`${url.origin}/listen?spotify_error=server_error`, 302);
       }
+    }
+
+    // Block direct access to gated installer assets (served only via /api/dl after token verify).
+    if (path.startsWith("/_private/")) {
+      return err("Not found.", 404, "not_found");
     }
 
     if (!path.startsWith("/api/")) {

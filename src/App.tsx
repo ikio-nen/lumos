@@ -75,12 +75,13 @@ export default function App() {
             {link("/download", "download")}
             {link("/listen", "listen")}
             {link("/docs", "docs")}
-            {link("/admin", "admin")}
           </nav>
         </header>
 
         <main className="main">
-          {route === "/" && <LandingPage />}
+          {route === "/" && (
+            <LandingPage onPalette={setAccent} onPlayingChange={setIntense} />
+          )}
           {route === "/download" && <DownloadPage onPalette={setAccent} />}
           {route === "/listen" && (
             <ListenPage
@@ -95,7 +96,7 @@ export default function App() {
         </main>
 
         <footer className="footer">
-          <span>lumos. · MIT licence · derived from VedSoni-dev/backlit</span>
+          <span>lumos. · MIT licence · derived from VedSoni-dev/backlit · not affiliated with Lumn, Verci, or Spotify</span>
           <span>fullscreen. no video. just music.</span>
         </footer>
       </div>

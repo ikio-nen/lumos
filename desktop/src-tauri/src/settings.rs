@@ -4,12 +4,14 @@ use std::fs;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
+    pub settings_version: u32,
     pub opacity: f64,
     pub glow_size: u32,
     pub glow_power: f64,
     pub lyric_style: String,
+    pub font_pack: String,
     pub lyric_size: f64,
     pub lyric_position: String,
     pub palette: String,
@@ -24,20 +26,24 @@ pub struct AppSettings {
     pub monitor_index: usize,
 }
 
+pub const SETTINGS_VERSION: u32 = 2;
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            opacity: 0.95,
-            glow_size: 20,
-            glow_power: 1.0,
-            lyric_style: "karaoke".into(),
+            settings_version: SETTINGS_VERSION,
+            opacity: 0.72,
+            glow_size: 10,
+            glow_power: 0.75,
+            lyric_style: "sing".into(),
+            font_pack: "auto".into(),
             lyric_size: 1.0,
             lyric_position: "center".into(),
             palette: "from the art".into(),
             always_on_top: true,
             click_through: true,
-            show_chip: true,
-            ambient_idle: true,
+            show_chip: false,
+            ambient_idle: false,
             game_mode_low_gpu: false,
             reduce_motion: false,
             autostart: false,
@@ -45,6 +51,47 @@ impl Default for AppSettings {
             monitor_index: 0,
         }
     }
+}
+
+fn migrate_palette(name: &str) -> String {
+    match name {
+        "magenta" => "velvet".into(),
+        "ocean" => "glacier".into(),
+        "ember" => "afterglow".into(),
+        "lime" => "emerald".into(),
+        "white" => "silver".into(),
+        other => other.into(),
+    }
+}
+
+fn migrate_style(name: &str) -> String {
+    match name {
+        "karaoke" | "big" => "sing".into(),
+        "bubbles" => "thread".into(),
+        other => other.into(),
+    }
+}
+
+fn migrate_settings(mut s: AppSettings, raw_has_v2: bool) -> (AppSettings, bool) {
+    let mut changed = false;
+    let mapped_palette = migrate_palette(&s.palette);
+    if mapped_palette != s.palette {
+        s.palette = mapped_palette;
+        changed = true;
+    }
+    let mapped_style = migrate_style(&s.lyric_style);
+    if mapped_style != s.lyric_style {
+        s.lyric_style = mapped_style;
+        changed = true;
+    }
+    if !raw_has_v2 || s.settings_version < SETTINGS_VERSION {
+        s.opacity = s.opacity.min(0.72);
+        s.glow_size = (s.glow_size / 2).clamp(4, 18);
+        s.glow_power = s.glow_power.min(0.75);
+        s.settings_version = SETTINGS_VERSION;
+        changed = true;
+    }
+    (s, changed)
 }
 
 fn app_dir() -> PathBuf {
@@ -64,7 +111,19 @@ fn cache_path() -> PathBuf {
 
 pub fn load_settings() -> AppSettings {
     match fs::read_to_string(settings_path()) {
-        Ok(raw) => serde_json::from_str(&raw).unwrap_or_default(),
+        Ok(raw) => {
+            let raw_has_v2 = serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()
+                .and_then(|v| v.get("settingsVersion").and_then(|n| n.as_u64()))
+                .map(|n| n >= SETTINGS_VERSION as u64)
+                .unwrap_or(false);
+            let parsed = serde_json::from_str::<AppSettings>(&raw).unwrap_or_default();
+            let (migrated, changed) = migrate_settings(parsed, raw_has_v2);
+            if changed {
+                let _ = write_settings(&migrated);
+            }
+            migrated
+        }
         Err(_) => AppSettings::default(),
     }
 }

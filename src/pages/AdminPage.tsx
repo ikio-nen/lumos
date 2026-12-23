@@ -37,6 +37,7 @@ type DownloadLog = {
 type AppConfig = {
   latestVersion: string;
   installerKey: string;
+  installerUrl: string;
   installerFilename: string;
   installerSha256: string;
   installerSizeBytes: number | null;
@@ -387,7 +388,16 @@ export function AdminPage() {
               />
             </div>
             <div className="field">
-              <label>R2 object key</label>
+              <label>Installer URL (no-R2 fallback, HTTPS)</label>
+              <input
+                className="input mono"
+                placeholder="https://github.com/owner/repo/releases/download/..."
+                value={config.installerUrl || ""}
+                onChange={(e) => setConfig({ ...config, installerUrl: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label>R2 object key (optional)</label>
               <input
                 className="input mono"
                 value={config.installerKey}

@@ -7,6 +7,8 @@ dist
 *.zip
 *.tsbuildinfo
 shots/
+local-setup/
+public/_private/
 
 # Desktop (Tauri)
 desktop/node_modules

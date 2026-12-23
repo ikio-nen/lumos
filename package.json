@@ -9,6 +9,7 @@
     "dev": "vite",
     "dev:worker": "wrangler dev",
     "build": "vite build",
+    "bundle:installer": "node scripts/bundle-installer.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "test": "node --no-warnings --test test/",
     "db:migrate:local": "wrangler d1 migrations apply lumos-db --local",

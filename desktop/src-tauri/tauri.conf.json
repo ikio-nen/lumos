@@ -38,7 +38,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' data: blob: https://lrclib.net https://itunes.apple.com https://*.mzstatic.com; img-src 'self' data: blob: https://*.mzstatic.com; style-src 'self' 'unsafe-inline'; media-src 'self' blob: data:; connect-src 'self' https://lrclib.net https://itunes.apple.com"
+      "csp": "default-src 'self' data: blob: https://lrclib.net https://itunes.apple.com https://*.mzstatic.com; font-src 'self' data:; img-src 'self' data: blob: https://*.mzstatic.com; style-src 'self' 'unsafe-inline'; media-src 'self' blob: data:; connect-src 'self' https://lrclib.net https://itunes.apple.com"
     }
   },
   "bundle": {

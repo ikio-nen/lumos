@@ -9,7 +9,7 @@ import { clock, guessFromFilename, lineAt, parseLrc, withWords, wordsAt, type Li
 import { PRESETS } from "./lib/palette";
 import { lookupLyricsAndArt } from "./lib/lrclib";
 import { cleanMediaMetadata, friendlyPlayerName } from "./lib/titleClean";
-import { DEFAULT_SETTINGS, type AppSettings, type MonitorInfo, type NowPlayingPayload } from "./types";
+import { DEFAULT_SETTINGS, migrateSettings, type AppSettings, type MonitorInfo, type NowPlayingPayload } from "./types";
 
 const LOCAL_AUDIO_EXT = /\.(mp3|m4a|flac|wav|ogg|oga|opus|mp4|webm)$/i;
 
@@ -43,6 +43,8 @@ function OverlayView() {
   const [np, setNp] = useState<NowPlayingPayload | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [artColors, setArtColors] = useState<string[] | null>(null);
+  const [artEdgeColors, setArtEdgeColors] = useState<string[] | null>(null);
+  const [restOpacity, setRestOpacity] = useState(0);
   const [idx, setIdx] = useState(-1);
   const [sung, setSung] = useState(0);
   const [wordProgress, setWordProgress] = useState(0);
@@ -53,8 +55,10 @@ function OverlayView() {
   const localAnchorRef = useRef<{ pos: number; at: number }>({ pos: 0, at: 0 });
   const linesRef = useRef<Line[]>([]);
   const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
-  const audioLevelRef = useRef(0.18);
+  const audioLevelRef = useRef(0.0);
   const lastLookupKey = useRef("");
+  const lastPlayingAtRef = useRef<number>(0);
+  const pausedSinceRef = useRef<number | null>(null);
 
   settingsRef.current = settings;
   linesRef.current = lines;
@@ -62,10 +66,12 @@ function OverlayView() {
   localRef.current = localOverride;
 
   useEffect(() => {
-    void invoke<AppSettings>("get_settings").then(setSettings).catch(() => {});
+    void invoke<Partial<AppSettings>>("get_settings")
+      .then((s) => setSettings(migrateSettings(s)))
+      .catch(() => {});
 
-    const unlistenSettings = listen<AppSettings>("settings-changed", (e) => {
-      setSettings(e.payload);
+    const unlistenSettings = listen<Partial<AppSettings>>("settings-changed", (e) => {
+      setSettings(migrateSettings(e.payload));
     });
     const unlistenLevel = listen<number>("audio-level", (e) => {
       audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
@@ -82,6 +88,7 @@ function OverlayView() {
         localAnchorRef.current = { pos: e.payload.position, at: performance.now() };
         setLines(e.payload.lines);
         if (e.payload.colors) setArtColors(e.payload.colors);
+        setArtEdgeColors(null);
       }
     });
 
@@ -115,6 +122,7 @@ function OverlayView() {
       if (cancelled) return;
       setLines(res.lines);
       if (res.colors?.length) setArtColors(res.colors);
+      setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
     });
 
     return () => {
@@ -122,40 +130,71 @@ function OverlayView() {
     };
   }, [np, localOverride]);
 
-  // 60fps smooth sync loop (WASAPI level pulse + drift-compensated position)
+  // 60fps smooth sync loop (WASAPI level brightness pulse, attack ~60ms / release ~280ms, rest states)
   useEffect(() => {
     let raf = 0;
     let lastIdx = -1;
     let lastSung = 0;
     let lastProg = -1;
-    let smoothLvl = 0.2;
+    let lastRest = -1;
+    let lastPerf = performance.now();
+    let smoothLvl = 0;
 
     const tick = () => {
       const s = settingsRef.current;
       const nowMs = Date.now();
       const nowPerf = performance.now();
+      const dtSec = Math.max(0.001, Math.min(0.1, (nowPerf - lastPerf) / 1000));
+      lastPerf = nowPerf;
       let pos = 0;
       let isPlaying = false;
+      let hasTrack = false;
 
       if (localRef.current) {
         const l = localRef.current;
+        hasTrack = Boolean(l.title);
         isPlaying = l.playing;
         pos = l.playing
           ? localAnchorRef.current.pos + (nowPerf - localAnchorRef.current.at) / 1000
           : localAnchorRef.current.pos;
       } else if (npRef.current) {
         const p = npRef.current;
+        hasTrack = Boolean(p.title);
         isPlaying = p.playing;
         const delta = isPlaying ? Math.max(0, Math.min(20, (nowMs - p.updatedAtMs) / 1000)) : 0;
         pos = p.position + delta;
       }
 
-      const targetLvl = isPlaying
-        ? audioLevelRef.current
-        : s.ambientIdle
-          ? 0.22 + 0.08 * Math.sin(nowPerf / 1500)
-          : 0.04;
-      smoothLvl += (targetLvl - smoothLvl) * (targetLvl > smoothLvl ? 0.45 : 0.12);
+      // Rest state rules:
+      // - Playing: full rest opacity (1.0)
+      // - Paused: hold at 0.35 for 10s, then fade out to 0
+      // - Stopped / nothing playing for 3s: fade to 0
+      // - Ambient idle (if explicitly enabled): max 0.15, no beat modulation
+      let desiredRest = 0;
+      if (isPlaying) {
+        lastPlayingAtRef.current = nowMs;
+        pausedSinceRef.current = null;
+        desiredRest = 1.0;
+      } else if (hasTrack) {
+        if (pausedSinceRef.current === null) pausedSinceRef.current = nowMs;
+        const pausedMs = nowMs - pausedSinceRef.current;
+        desiredRest = pausedMs < 10_000 ? 0.35 : s.ambientIdle ? 0.15 : 0;
+      } else {
+        pausedSinceRef.current = null;
+        const idleMs = lastPlayingAtRef.current ? nowMs - lastPlayingAtRef.current : 99_999;
+        desiredRest = idleMs < 3_000 ? 0.45 : s.ambientIdle ? 0.15 : 0;
+      }
+      if (desiredRest !== lastRest) {
+        lastRest = desiredRest;
+        setRestOpacity(desiredRest);
+      }
+
+      // Attack ~60ms, release ~280ms; clamped [0, 1]; disabled in reduce-motion / game mode / idle.
+      const modulate = isPlaying && !s.reduceMotion && !s.gameModeLowGpu;
+      const targetLvl = modulate ? Math.max(0, Math.min(1, audioLevelRef.current)) : 0.35;
+      const tau = targetLvl > smoothLvl ? 0.06 : 0.28;
+      const alpha = 1 - Math.exp(-dtSec / tau);
+      smoothLvl += (targetLvl - smoothLvl) * alpha;
       rootRef.current?.style.setProperty("--lvl", smoothLvl.toFixed(3));
 
       const t = pos + s.syncOffsetMs / 1000 + 0.08;
@@ -205,8 +244,9 @@ function OverlayView() {
 
   const glowColors =
     settings.palette === "from the art"
-      ? artColors ?? PRESETS.magenta
-      : PRESETS[settings.palette] ?? PRESETS.magenta;
+      ? artColors ?? PRESETS.velvet
+      : PRESETS[settings.palette] ?? PRESETS.velvet;
+  const edgeColors = settings.palette === "from the art" ? artEdgeColors : null;
 
   const activeTitle = localOverride?.title || (np?.title ? cleanMediaMetadata(np.title, np.artist).title : "");
   const activeArtist = localOverride?.artist || (np?.title ? cleanMediaMetadata(np.title, np.artist).artist : "");
@@ -215,8 +255,6 @@ function OverlayView() {
       ? `♪ ${activeTitle}${activeArtist ? ` · ${activeArtist}` : ""}`
       : undefined;
 
-  const showGlow = Boolean(activeTitle || settings.ambientIdle);
-
   return (
     <div ref={rootRef} className="overlay-root">
       {!settings.clickThrough && (
@@ -224,16 +262,16 @@ function OverlayView() {
           Click-through OFF · press Ctrl+Shift+L to pass clicks through · Esc to hide
         </div>
       )}
-      {showGlow && (
-        <Glow
-          colors={glowColors}
-          size={settings.glowSize}
-          power={settings.glowPower}
-          opacity={settings.opacity}
-          lowGpu={settings.gameModeLowGpu}
-          reduceMotion={settings.reduceMotion}
-        />
-      )}
+      <Glow
+        colors={glowColors}
+        edgeColors={edgeColors}
+        size={settings.glowSize}
+        power={settings.glowPower}
+        opacity={settings.opacity}
+        restOpacity={restOpacity}
+        lowGpu={settings.gameModeLowGpu}
+        reduceMotion={settings.reduceMotion}
+      />
       <div className="overlay-stage">
         {lines.length > 0 && (
           <Lyrics
@@ -242,6 +280,7 @@ function OverlayView() {
             sung={sung}
             wordProgress={wordProgress}
             style={settings.lyricStyle}
+            fontPack={settings.fontPack}
             scale={settings.lyricSize}
             position={settings.lyricPosition}
             meta={meta}
@@ -270,7 +309,9 @@ function ControlsView() {
   } | null>(null);
 
   useEffect(() => {
-    void invoke<AppSettings>("get_settings").then(setSettings).catch(() => {});
+    void invoke<Partial<AppSettings>>("get_settings")
+      .then((s) => setSettings(migrateSettings(s)))
+      .catch(() => {});
     void invoke<NowPlayingPayload | null>("get_now_playing").then((p) => {
       if (p) setNp(p);
     }).catch(() => {});
@@ -278,7 +319,9 @@ function ControlsView() {
 
     const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => setNp(e.payload));
     const unlistenLvl = listen<number>("audio-level", (e) => setAudioLvl(e.payload));
-    const unlistenSettings = listen<AppSettings>("settings-changed", (e) => setSettings(e.payload));
+    const unlistenSettings = listen<Partial<AppSettings>>("settings-changed", (e) =>
+      setSettings(migrateSettings(e.payload)),
+    );
 
     return () => {
       void unlistenNp.then((f) => f());
@@ -516,12 +559,12 @@ function ControlsView() {
           />
         </div>
         <div className="ctrl-row">
-          <span>Glow size ({settings.glowSize}px)</span>
+          <span>Glow intensity ({settings.glowSize})</span>
           <input
             type="range"
-            min="8"
-            max="44"
-            step="2"
+            min="4"
+            max="18"
+            step="1"
             value={settings.glowSize}
             onChange={(e) => void patchSetting("glowSize", Number(e.target.value))}
           />
@@ -532,10 +575,24 @@ function ControlsView() {
             value={settings.lyricStyle}
             onChange={(e) => void patchSetting("lyricStyle", e.target.value as AppSettings["lyricStyle"])}
           >
-            <option value="karaoke">karaoke fill</option>
-            <option value="big">big line</option>
-            <option value="bubbles">bubbles</option>
+            <option value="sing">sing</option>
+            <option value="thread">thread</option>
+            <option value="poster">poster</option>
             <option value="off">off</option>
+          </select>
+        </div>
+        <div className="ctrl-row">
+          <span>Font pack</span>
+          <select
+            value={settings.fontPack}
+            onChange={(e) => void patchSetting("fontPack", e.target.value as AppSettings["fontPack"])}
+          >
+            <option value="auto">auto (by style)</option>
+            <option value="calm">calm (Manrope)</option>
+            <option value="poster">poster (Anton)</option>
+            <option value="mono">mono (JetBrains Mono)</option>
+            <option value="serif">serif (Instrument Serif)</option>
+            <option value="round">round (Nunito)</option>
           </select>
         </div>
         <div className="ctrl-row">
