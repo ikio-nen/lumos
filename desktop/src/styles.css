@@ -1213,12 +1213,47 @@ body,
   display: flex;
   align-items: center;
   gap: 10px;
-  width: min(440px, calc(100vw - 48px));
+  width: min(640px, calc(100vw - 48px));
   padding: 8px 14px;
   border-radius: 999px;
   background: rgba(12, 12, 16, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(16px);
+}
+.sync-match {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.sync-btn,
+.sync-val {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #dcd7e3;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.sync-btn:hover,
+.sync-val:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+.sync-val {
+  min-width: 44px;
+  text-align: center;
+  background: transparent;
+  color: #9e99a6;
+}
+.sync-val.is-set {
+  border-color: color-mix(in srgb, var(--c-a) 65%, transparent);
+  color: var(--c-rim);
 }
 .tr-btn {
   width: 34px;

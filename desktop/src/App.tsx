@@ -253,23 +253,19 @@ function OverlayView() {
     const key = `${cleaned.artist}|${cleaned.title}`.toLowerCase();
     if (key === lastLookupKey.current) return;
     lastLookupKey.current = key;
-
-    let cancelled = false;
-    setLines([]);
+    // Note: keep duration/art at song-start time and never re-run on 500ms position ticks.
     void lookupLyricsAndArt({
       title: cleaned.title,
       artist: cleaned.artist,
       duration: np.duration,
       embeddedArt: np.thumbnailDataUrl,
     }).then((res) => {
-      if (cancelled) return;
+      if (lastLookupKey.current !== key) return;
       setLines(res.lines);
       if (res.colors?.length) setArtColors(res.colors);
       setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
     });
-    return () => {
-      cancelled = true;
-    };
+    setLines([]);
   }, [np, localOverride]);
 
   const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
@@ -447,23 +443,19 @@ function ControlsView() {
     const key = `${cleaned.artist}|${cleaned.title}`.toLowerCase();
     if (key === lastLookupKey.current) return;
     lastLookupKey.current = key;
-
-    let cancelled = false;
-    setLines([]);
+    // Note: keep duration/art at song-start time and never re-run on 500ms position ticks.
     void lookupLyricsAndArt({
       title: cleaned.title,
       artist: cleaned.artist,
       duration: np.duration,
       embeddedArt: np.thumbnailDataUrl,
     }).then((res) => {
-      if (cancelled) return;
+      if (lastLookupKey.current !== key) return;
       setLines(res.lines);
       if (res.colors?.length) setArtColors(res.colors);
       setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
     });
-    return () => {
-      cancelled = true;
-    };
+    setLines([]);
   }, [np, localOverride]);
 
   const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
@@ -492,6 +484,16 @@ function ControlsView() {
     },
     [settings],
   );
+
+  const nudgeSync = useCallback(
+    (deltaMs: number) => {
+      const next = Math.max(-5000, Math.min(5000, settings.syncOffsetMs + deltaMs));
+      void patchSetting("syncOffsetMs", next);
+    },
+    [settings.syncOffsetMs, patchSetting],
+  );
+
+  const fmtOffset = (ms: number) => `${ms > 0 ? "+" : ""}${(ms / 1000).toFixed(1)}s`;
 
   const enterOrExitStage = useCallback(async (enable: boolean) => {
     setStageMode(enable);
@@ -822,6 +824,33 @@ function ControlsView() {
                 <div className="tr-progress-fill" style={{ width: `${progressPct}%` }} />
               </div>
               <span className="tr-time">{clock(np?.duration ?? 0)}</span>
+              <span className="stage-sep" aria-hidden="true" />
+              <div className="sync-match" role="group" aria-label="Lyrics timing match">
+                <button
+                  type="button"
+                  className="sync-btn"
+                  title="Delay lyrics 0.5s"
+                  onClick={() => nudgeSync(-500)}
+                >
+                  -0.5s
+                </button>
+                <button
+                  type="button"
+                  className={`sync-val${settings.syncOffsetMs !== 0 ? " is-set" : ""}`}
+                  title="Reset lyrics timing to 0.0s"
+                  onClick={() => void patchSetting("syncOffsetMs", 0)}
+                >
+                  {fmtOffset(settings.syncOffsetMs)}
+                </button>
+                <button
+                  type="button"
+                  className="sync-btn"
+                  title="Advance lyrics 0.5s"
+                  onClick={() => nudgeSync(500)}
+                >
+                  +0.5s
+                </button>
+              </div>
             </div>
           )}
 
@@ -1118,14 +1147,37 @@ function ControlsView() {
 
           <div className="d-slider-row">
             <div className="d-slider-head">
-              <span>Sync nudge</span>
-              <span className="d-mono">{settings.syncOffsetMs} ms</span>
+              <span>Lyrics match (sync offset)</span>
+              <div className="sync-match inline" role="group" aria-label="Lyrics timing match">
+                <button
+                  type="button"
+                  className="sync-btn"
+                  onClick={() => nudgeSync(-500)}
+                >
+                  -0.5s
+                </button>
+                <button
+                  type="button"
+                  className={`sync-val${settings.syncOffsetMs !== 0 ? " is-set" : ""}`}
+                  title="Reset to 0.0s"
+                  onClick={() => void patchSetting("syncOffsetMs", 0)}
+                >
+                  {fmtOffset(settings.syncOffsetMs)}
+                </button>
+                <button
+                  type="button"
+                  className="sync-btn"
+                  onClick={() => nudgeSync(500)}
+                >
+                  +0.5s
+                </button>
+              </div>
             </div>
             <input
               type="range"
               className="d-range"
-              min="-2000"
-              max="2000"
+              min="-5000"
+              max="5000"
               step="50"
               value={settings.syncOffsetMs}
               onChange={(e) => void patchSetting("syncOffsetMs", Number(e.target.value))}

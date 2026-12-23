@@ -94,15 +94,17 @@ export async function lookupLyricsAndArt(opts: {
     const cached = await invoke<string | null>("get_cached_lyrics", { key });
     if (cached) {
       const parsed = JSON.parse(cached) as LyricsResult;
-      const art = opts.embeddedArt ?? parsed.artUrl;
-      const extracted = opts.embeddedArt ? await extractColorsFromImage(opts.embeddedArt) : null;
-      return {
-        ...parsed,
-        artUrl: art,
-        colors: extracted?.colors ?? parsed.colors,
-        edgeColors: extracted?.edgeColors ?? parsed.edgeColors ?? null,
-        fromCache: true,
-      };
+      if (parsed.lines?.length > 0) {
+        const art = opts.embeddedArt ?? parsed.artUrl;
+        const extracted = opts.embeddedArt ? await extractColorsFromImage(opts.embeddedArt) : null;
+        return {
+          ...parsed,
+          artUrl: art,
+          colors: extracted?.colors ?? parsed.colors,
+          edgeColors: extracted?.edgeColors ?? parsed.edgeColors ?? null,
+          fromCache: true,
+        };
+      }
     }
   } catch {
     // running outside Tauri or cache miss
@@ -166,7 +168,7 @@ export async function lookupLyricsAndArt(opts: {
   const edgeColors = extracted?.edgeColors ?? null;
 
   const result: LyricsResult = { lines, kind, artUrl, colors, edgeColors };
-  if (lines.length > 0 || artUrl) {
+  if (lines.length > 0) {
     try {
       await invoke("put_cached_lyrics", { key, value: JSON.stringify(result) });
     } catch {
