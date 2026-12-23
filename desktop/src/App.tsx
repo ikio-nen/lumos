@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ChangeEvent,
+  type DragEvent,
+} from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -9,9 +17,39 @@ import { clock, guessFromFilename, lineAt, parseLrc, withWords, wordsAt, type Li
 import { PRESETS } from "./lib/palette";
 import { lookupLyricsAndArt } from "./lib/lrclib";
 import { cleanMediaMetadata, friendlyPlayerName } from "./lib/titleClean";
-import { DEFAULT_SETTINGS, migrateSettings, type AppSettings, type MonitorInfo, type NowPlayingPayload } from "./types";
+import {
+  DEFAULT_SETTINGS,
+  migrateSettings,
+  type AppSettings,
+  type FontPack,
+  type LyricStyle,
+  type MonitorInfo,
+  type NowPlayingPayload,
+} from "./types";
 
 const LOCAL_AUDIO_EXT = /\.(mp3|m4a|flac|wav|ogg|oga|opus|mp4|webm)$/i;
+
+const STYLE_OPTIONS: { id: LyricStyle; label: string; desc: string }[] = [
+  { id: "sing", label: "sing", desc: "Focused line" },
+  { id: "thread", label: "thread", desc: "Side history" },
+  { id: "poster", label: "poster", desc: "Stacked big" },
+  { id: "off", label: "off", desc: "Glow only" },
+];
+
+const FONT_OPTIONS: { id: FontPack; label: string; sample: string }[] = [
+  { id: "auto", label: "auto", sample: "Auto" },
+  { id: "calm", label: "calm", sample: "Aa" },
+  { id: "poster", label: "poster", sample: "AA" },
+  { id: "mono", label: "mono", sample: "01" },
+  { id: "serif", label: "serif", sample: "Aa" },
+  { id: "round", label: "round", sample: "Aa" },
+];
+
+const PRESET_LIST = Object.entries(PRESETS).map(([id, colors]) => ({
+  id,
+  label: id === "from the art" ? "art" : id,
+  colors: colors.length ? colors : ["#b06cd9", "#569ed6", "#e8d8f5"],
+}));
 
 type LocalTrackEvent = {
   title: string;
@@ -24,112 +62,38 @@ type LocalTrackEvent = {
   colors: string[] | null;
 };
 
-export default function App() {
-  const [winLabel] = useState<string>(() => {
-    try {
-      return getCurrentWindow().label;
-    } catch {
-      return "controls";
-    }
-  });
-
-  return winLabel === "controls" ? <ControlsView /> : <OverlayView />;
-}
-
-function OverlayView() {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
-  const [np, setNp] = useState<NowPlayingPayload | null>(null);
-  const [lines, setLines] = useState<Line[]>([]);
-  const [artColors, setArtColors] = useState<string[] | null>(null);
-  const [artEdgeColors, setArtEdgeColors] = useState<string[] | null>(null);
-  const [restOpacity, setRestOpacity] = useState(0);
+function useSyncedPlayback(
+  np: NowPlayingPayload | null,
+  localOverride: LocalTrackEvent | null,
+  lines: Line[],
+  settings: AppSettings,
+  audioLevelRef: React.MutableRefObject<number>,
+  rootRef: React.RefObject<HTMLDivElement | null>,
+) {
   const [idx, setIdx] = useState(-1);
   const [sung, setSung] = useState(0);
   const [wordProgress, setWordProgress] = useState(0);
-  const [localOverride, setLocalOverride] = useState<LocalTrackEvent | null>(null);
+  const [restOpacity, setRestOpacity] = useState(0);
 
-  const npRef = useRef<NowPlayingPayload | null>(null);
-  const localRef = useRef<LocalTrackEvent | null>(null);
+  const npRef = useRef(np);
+  const localRef = useRef(localOverride);
   const localAnchorRef = useRef<{ pos: number; at: number }>({ pos: 0, at: 0 });
-  const linesRef = useRef<Line[]>([]);
-  const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
-  const audioLevelRef = useRef(0.0);
-  const lastLookupKey = useRef("");
-  const lastPlayingAtRef = useRef<number>(0);
+  const linesRef = useRef(lines);
+  const settingsRef = useRef(settings);
+  const lastPlayingAtRef = useRef(0);
   const pausedSinceRef = useRef<number | null>(null);
 
-  settingsRef.current = settings;
-  linesRef.current = lines;
   npRef.current = np;
   localRef.current = localOverride;
+  linesRef.current = lines;
+  settingsRef.current = settings;
 
   useEffect(() => {
-    void invoke<Partial<AppSettings>>("get_settings")
-      .then((s) => setSettings(migrateSettings(s)))
-      .catch(() => {});
+    if (localOverride) {
+      localAnchorRef.current = { pos: localOverride.position, at: performance.now() };
+    }
+  }, [localOverride]);
 
-    const unlistenSettings = listen<Partial<AppSettings>>("settings-changed", (e) => {
-      setSettings(migrateSettings(e.payload));
-    });
-    const unlistenLevel = listen<number>("audio-level", (e) => {
-      audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
-    });
-    const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => {
-      setNp(e.payload);
-      if (e.payload.playing && e.payload.title) {
-        setLocalOverride(null);
-      }
-    });
-    const unlistenLocal = listen<LocalTrackEvent | null>("local-track", (e) => {
-      setLocalOverride(e.payload);
-      if (e.payload) {
-        localAnchorRef.current = { pos: e.payload.position, at: performance.now() };
-        setLines(e.payload.lines);
-        if (e.payload.colors) setArtColors(e.payload.colors);
-        setArtEdgeColors(null);
-      }
-    });
-
-    return () => {
-      void unlistenSettings.then((f) => f());
-      void unlistenLevel.then((f) => f());
-      void unlistenNp.then((f) => f());
-      void unlistenLocal.then((f) => f());
-    };
-  }, []);
-
-  // Fetch LRCLIB lyrics + album palette whenever SMTC song changes
-  useEffect(() => {
-    if (!np || !np.title || localOverride) return;
-    const cleaned = cleanMediaMetadata(np.title, np.artist);
-    const key = `${cleaned.artist}|${cleaned.title}`.toLowerCase();
-    if (key === lastLookupKey.current) return;
-    lastLookupKey.current = key;
-
-    let cancelled = false;
-    setLines([]);
-    setIdx(-1);
-    setSung(0);
-
-    void lookupLyricsAndArt({
-      title: cleaned.title,
-      artist: cleaned.artist,
-      duration: np.duration,
-      embeddedArt: np.thumbnailDataUrl,
-    }).then((res) => {
-      if (cancelled) return;
-      setLines(res.lines);
-      if (res.colors?.length) setArtColors(res.colors);
-      setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [np, localOverride]);
-
-  // 60fps smooth sync loop (WASAPI level brightness pulse, attack ~60ms / release ~280ms, rest states)
   useEffect(() => {
     let raf = 0;
     let lastIdx = -1;
@@ -164,11 +128,6 @@ function OverlayView() {
         pos = p.position + delta;
       }
 
-      // Rest state rules:
-      // - Playing: full rest opacity (1.0)
-      // - Paused: hold at 0.35 for 10s, then fade out to 0
-      // - Stopped / nothing playing for 3s: fade to 0
-      // - Ambient idle (if explicitly enabled): max 0.15, no beat modulation
       let desiredRest = 0;
       if (isPlaying) {
         lastPlayingAtRef.current = nowMs;
@@ -188,7 +147,6 @@ function OverlayView() {
         setRestOpacity(desiredRest);
       }
 
-      // Attack ~60ms, release ~280ms; clamped [0, 1]; disabled in reduce-motion / game mode / idle.
       const modulate = isPlaying && !s.reduceMotion && !s.gameModeLowGpu;
       const targetLvl = modulate ? Math.max(0, Math.min(1, audioLevelRef.current)) : 0.35;
       const tau = targetLvl > smoothLvl ? 0.06 : 0.28;
@@ -214,8 +172,7 @@ function OverlayView() {
       let wp = 0;
       if (line?.words?.length && wCount > 0 && wCount <= line.words.length) {
         const w = line.words[wCount - 1];
-        const nextT =
-          line.words[wCount]?.t ?? line.end ?? curLines[i + 1]?.t ?? w.t + 0.45;
+        const nextT = line.words[wCount]?.t ?? line.end ?? curLines[i + 1]?.t ?? w.t + 0.45;
         const span = Math.max(0.12, nextT - w.t);
         wp = Math.max(0, Math.min(1, (t - w.t) / span));
       }
@@ -230,9 +187,100 @@ function OverlayView() {
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
+  }, [audioLevelRef, rootRef]);
+
+  return { idx, sung, wordProgress, restOpacity };
+}
+
+export default function App() {
+  const [winLabel] = useState<string>(() => {
+    try {
+      return getCurrentWindow().label;
+    } catch {
+      return "controls";
+    }
+  });
+
+  return winLabel === "controls" ? <ControlsView /> : <OverlayView />;
+}
+
+function OverlayView() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [np, setNp] = useState<NowPlayingPayload | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [artColors, setArtColors] = useState<string[] | null>(null);
+  const [artEdgeColors, setArtEdgeColors] = useState<string[] | null>(null);
+  const [localOverride, setLocalOverride] = useState<LocalTrackEvent | null>(null);
+  const audioLevelRef = useRef(0.0);
+  const lastLookupKey = useRef("");
+
+  useEffect(() => {
+    void invoke<Partial<AppSettings>>("get_settings")
+      .then((s) => setSettings(migrateSettings(s)))
+      .catch(() => {});
+
+    const unlistenSettings = listen<Partial<AppSettings>>("settings-changed", (e) => {
+      setSettings(migrateSettings(e.payload));
+    });
+    const unlistenLevel = listen<number>("audio-level", (e) => {
+      audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
+    });
+    const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => {
+      setNp(e.payload);
+      if (e.payload.playing && e.payload.title) setLocalOverride(null);
+    });
+    const unlistenLocal = listen<LocalTrackEvent | null>("local-track", (e) => {
+      setLocalOverride(e.payload);
+      if (e.payload) {
+        setLines(e.payload.lines);
+        if (e.payload.colors) setArtColors(e.payload.colors);
+        setArtEdgeColors(null);
+      }
+    });
+
+    return () => {
+      void unlistenSettings.then((f) => f());
+      void unlistenLevel.then((f) => f());
+      void unlistenNp.then((f) => f());
+      void unlistenLocal.then((f) => f());
+    };
   }, []);
 
-  // Esc hides overlay when focused (non-click-through mode)
+  useEffect(() => {
+    if (!np || !np.title || localOverride) return;
+    const cleaned = cleanMediaMetadata(np.title, np.artist);
+    const key = `${cleaned.artist}|${cleaned.title}`.toLowerCase();
+    if (key === lastLookupKey.current) return;
+    lastLookupKey.current = key;
+
+    let cancelled = false;
+    setLines([]);
+    void lookupLyricsAndArt({
+      title: cleaned.title,
+      artist: cleaned.artist,
+      duration: np.duration,
+      embeddedArt: np.thumbnailDataUrl,
+    }).then((res) => {
+      if (cancelled) return;
+      setLines(res.lines);
+      if (res.colors?.length) setArtColors(res.colors);
+      setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [np, localOverride]);
+
+  const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
+    np,
+    localOverride,
+    lines,
+    settings,
+    audioLevelRef,
+    rootRef,
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") void invoke("set_overlay_visible", { visible: false });
@@ -247,8 +295,10 @@ function OverlayView() {
       : PRESETS[settings.palette] ?? PRESETS.velvet;
   const edgeColors = settings.palette === "from the art" ? artEdgeColors : null;
 
-  const activeTitle = localOverride?.title || (np?.title ? cleanMediaMetadata(np.title, np.artist).title : "");
-  const activeArtist = localOverride?.artist || (np?.title ? cleanMediaMetadata(np.title, np.artist).artist : "");
+  const activeTitle =
+    localOverride?.title || (np?.title ? cleanMediaMetadata(np.title, np.artist).title : "");
+  const activeArtist =
+    localOverride?.artist || (np?.title ? cleanMediaMetadata(np.title, np.artist).artist : "");
   const meta =
     settings.showChip && activeTitle
       ? `♪ ${activeTitle}${activeArtist ? ` · ${activeArtist}` : ""}`
@@ -258,7 +308,7 @@ function OverlayView() {
     <div ref={rootRef} className="overlay-root">
       {!settings.clickThrough && (
         <div className="interactive-hint">
-          Click-through OFF · press Ctrl+Shift+L to pass clicks through · Esc to hide
+          Click-through OFF · Ctrl+Shift+L to pass clicks through · Esc to hide
         </div>
       )}
       <Glow
@@ -292,12 +342,26 @@ function OverlayView() {
 }
 
 function ControlsView() {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const audioLevelRef = useRef(0.0);
+  const lastLookupKey = useRef("");
+  const idleTimerRef = useRef<number | null>(null);
+
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [np, setNp] = useState<NowPlayingPayload | null>(null);
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
   const [audioLvl, setAudioLvl] = useState(0);
-  const [localStatus, setLocalStatus] = useState("Drop MP3 / M4A / FLAC / WAV / OGG / MP4 + .lrc");
-  const audioRef = useRef<HTMLAudioElement>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [artColors, setArtColors] = useState<string[] | null>(null);
+  const [artEdgeColors, setArtEdgeColors] = useState<string[] | null>(null);
+  const [localOverride, setLocalOverride] = useState<LocalTrackEvent | null>(null);
+  const [localStatus, setLocalStatus] = useState("Drop audio + .lrc here (stays on disk)");
+  const [overlayShown, setOverlayShown] = useState(true);
+  const [stageMode, setStageMode] = useState(false);
+  const [stageGlow, setStageGlow] = useState(true);
+  const [hudVisible, setHudVisible] = useState(true);
+
   const localMetaRef = useRef<{
     title: string;
     artist: string;
@@ -311,13 +375,21 @@ function ControlsView() {
     void invoke<Partial<AppSettings>>("get_settings")
       .then((s) => setSettings(migrateSettings(s)))
       .catch(() => {});
-    void invoke<NowPlayingPayload | null>("get_now_playing").then((p) => {
-      if (p) setNp(p);
-    }).catch(() => {});
+    void invoke<NowPlayingPayload | null>("get_now_playing")
+      .then((p) => {
+        if (p) setNp(p);
+      })
+      .catch(() => {});
     void invoke<MonitorInfo[]>("list_monitors").then(setMonitors).catch(() => {});
 
-    const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => setNp(e.payload));
-    const unlistenLvl = listen<number>("audio-level", (e) => setAudioLvl(e.payload));
+    const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => {
+      setNp(e.payload);
+      if (e.payload.playing && e.payload.title) setLocalOverride(null);
+    });
+    const unlistenLvl = listen<number>("audio-level", (e) => {
+      audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
+      setAudioLvl(e.payload);
+    });
     const unlistenSettings = listen<Partial<AppSettings>>("settings-changed", (e) =>
       setSettings(migrateSettings(e.payload)),
     );
@@ -328,6 +400,41 @@ function ControlsView() {
       void unlistenSettings.then((f) => f());
     };
   }, []);
+
+  // Fetch synced lyrics + palette for Stage Mode (pure blackout lyrics screen)
+  useEffect(() => {
+    if (!np || !np.title || localOverride) return;
+    const cleaned = cleanMediaMetadata(np.title, np.artist);
+    const key = `${cleaned.artist}|${cleaned.title}`.toLowerCase();
+    if (key === lastLookupKey.current) return;
+    lastLookupKey.current = key;
+
+    let cancelled = false;
+    setLines([]);
+    void lookupLyricsAndArt({
+      title: cleaned.title,
+      artist: cleaned.artist,
+      duration: np.duration,
+      embeddedArt: np.thumbnailDataUrl,
+    }).then((res) => {
+      if (cancelled) return;
+      setLines(res.lines);
+      if (res.colors?.length) setArtColors(res.colors);
+      setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [np, localOverride]);
+
+  const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
+    np,
+    localOverride,
+    lines,
+    settings,
+    audioLevelRef,
+    stageRef,
+  );
 
   const patchSetting = useCallback(
     async <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
@@ -347,18 +454,86 @@ function ControlsView() {
     [settings],
   );
 
+  const enterOrExitStage = useCallback(async (enable: boolean) => {
+    setStageMode(enable);
+    setHudVisible(true);
+    try {
+      await getCurrentWindow().setFullscreen(enable);
+    } catch {
+      // Also works in browser preview where Tauri API is unavailable
+    }
+  }, []);
+
+  const pokeHud = useCallback(() => {
+    setHudVisible(true);
+    if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+    if (stageMode) {
+      idleTimerRef.current = window.setTimeout(() => setHudVisible(false), 2600);
+    }
+  }, [stageMode]);
+
+  useEffect(() => {
+    if (stageMode) {
+      pokeHud();
+    } else if (idleTimerRef.current) {
+      window.clearTimeout(idleTimerRef.current);
+      setHudVisible(true);
+    }
+    return () => {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+    };
+  }, [stageMode, pokeHud]);
+
+  // Global hotkeys inside Controls / Stage window: F11 fullscreen, Esc exit, 1/2/3 styles, F fonts, G glow
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F11") {
+        e.preventDefault();
+        void enterOrExitStage(!stageMode);
+        return;
+      }
+      if (!stageMode) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        void enterOrExitStage(false);
+      } else if (e.key === "1") {
+        void patchSetting("lyricStyle", "sing");
+        pokeHud();
+      } else if (e.key === "2") {
+        void patchSetting("lyricStyle", "thread");
+        pokeHud();
+      } else if (e.key === "3") {
+        void patchSetting("lyricStyle", "poster");
+        pokeHud();
+      } else if (e.key.toLowerCase() === "f") {
+        const order: FontPack[] = ["calm", "poster", "mono", "serif", "round"];
+        const cur = order.indexOf(settings.fontPack);
+        void patchSetting("fontPack", order[(cur + 1) % order.length]);
+        pokeHud();
+      } else if (e.key.toLowerCase() === "g") {
+        setStageGlow((g) => !g);
+        pokeHud();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [stageMode, settings.fontPack, enterOrExitStage, patchSetting, pokeHud]);
+
   async function handleLocalFiles(files: File[]) {
     const media = files.find((f) => f.type.startsWith("audio/") || LOCAL_AUDIO_EXT.test(f.name));
     const lrcFile = files.find((f) => /\.lrc$/i.test(f.name));
     if (!media && lrcFile && localMetaRef.current) {
       const parsed = withWords(parseLrc(await lrcFile.text()));
       localMetaRef.current.lines = parsed;
+      setLines(parsed);
       setLocalStatus(`Loaded ${lrcFile.name}`);
-      await emit("local-track", {
+      const payload: LocalTrackEvent = {
         ...localMetaRef.current,
         position: audioRef.current?.currentTime ?? 0,
         playing: !(audioRef.current?.paused ?? true),
-      });
+      };
+      setLocalOverride(payload);
+      await emit("local-track", payload).catch(() => {});
       return;
     }
     if (!media) return;
@@ -383,300 +558,578 @@ function ControlsView() {
       // fall back to filename guess
     }
 
-    let lines: Line[] = [];
+    let nextLines: Line[] = [];
     let colors: string[] | null = null;
     if (lrcFile) {
-      lines = withWords(parseLrc(await lrcFile.text()));
+      nextLines = withWords(parseLrc(await lrcFile.text()));
       const res = await lookupLyricsAndArt({ title, artist, duration, embeddedArt });
       colors = res.colors;
     } else {
       const res = await lookupLyricsAndArt({ title, artist, duration, embeddedArt });
-      lines = res.lines;
+      nextLines = res.lines;
       colors = res.colors;
     }
 
-    localMetaRef.current = { title, artist, duration, lines, artUrl: embeddedArt, colors };
+    localMetaRef.current = { title, artist, duration, lines: nextLines, artUrl: embeddedArt, colors };
+    setLines(nextLines);
+    if (colors) setArtColors(colors);
     const url = URL.createObjectURL(media);
     if (audioRef.current) {
       audioRef.current.src = url;
       void audioRef.current.play().catch(() => {});
     }
     setLocalStatus(`Playing local: ${title}`);
-    await emit("local-track", {
+    const payload: LocalTrackEvent = {
       ...localMetaRef.current,
       position: 0,
       playing: true,
-    });
+    };
+    setLocalOverride(payload);
+    await emit("local-track", payload).catch(() => {});
   }
 
+  const glowColors =
+    settings.palette === "from the art"
+      ? artColors ?? PRESETS.velvet
+      : PRESETS[settings.palette] ?? PRESETS.velvet;
+  const edgeColors = settings.palette === "from the art" ? artEdgeColors : null;
+
   const cleaned = np?.title ? cleanMediaMetadata(np.title, np.artist) : null;
+  const activeTitle = localOverride?.title || cleaned?.title || "";
+  const activeArtist = localOverride?.artist || cleaned?.artist || np?.album || "";
+  const activeArt = localOverride?.artUrl || np?.thumbnailDataUrl || null;
+  const activePlaying = localOverride ? localOverride.playing : Boolean(np?.playing);
+  const progressPct =
+    np && np.duration > 0 ? Math.max(0, Math.min(100, (np.position / np.duration) * 100)) : 0;
 
-  return (
-    <div className="controls-root">
-      <div className="controls-head">
-        <h1>lumos. windows</h1>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button className="c-btn primary" onClick={() => void invoke("set_overlay_visible", { visible: true })}>
-            Show Overlay
-          </button>
-          <button className="c-btn" onClick={() => void invoke("quit_app")}>
-            Quit
-          </button>
-        </div>
-      </div>
+  const themeVars = {
+    "--c-a": glowColors[0] ?? "#b06cd9",
+    "--c-b": glowColors[1] ?? "#c95b7a",
+    "--c-rim": glowColors[2] ?? "#e8d8f5",
+  } as CSSProperties;
 
-      <div className="panel">
-        <h2>Now Playing (SMTC)</h2>
-        {cleaned ? (
-          <div className="np-meta">
-            {np?.thumbnailDataUrl ? (
-              <img className="np-art" src={np.thumbnailDataUrl} alt="" />
-            ) : (
-              <div className="np-art" />
-            )}
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>{cleaned.title}</div>
-              <div className="mono-sm">{cleaned.artist || np?.album || "Unknown artist"}</div>
-              <div className="mono-sm" style={{ marginTop: 4 }}>
-                <span className={`badge-pill${np?.playing ? " live" : ""}`}>
-                  {friendlyPlayerName(np?.sourceApp)} · {np?.playing ? "Playing" : "Paused"}
-                </span>{" "}
-                {clock(np?.position ?? 0)} / {clock(np?.duration ?? 0)} · WASAPI {Math.round(audioLvl * 100)}%
-              </div>
+  // ---------- F11 FULLSCREEN BLACKOUT LYRICS STAGE MODE ----------
+  if (stageMode) {
+    const effectiveStyle: LyricStyle = settings.lyricStyle === "off" ? "sing" : settings.lyricStyle;
+    return (
+      <div
+        ref={stageRef}
+        className={`stage-blackout${hudVisible ? " hud-on" : ""}`}
+        style={themeVars}
+        onMouseMove={pokeHud}
+        onClick={pokeHud}
+      >
+        {stageGlow && (
+          <Glow
+            colors={glowColors}
+            edgeColors={edgeColors}
+            size={settings.glowSize}
+            power={settings.glowPower}
+            opacity={settings.opacity}
+            restOpacity={Math.max(activePlaying ? 1 : 0.4, restOpacity)}
+            lowGpu={settings.gameModeLowGpu}
+            reduceMotion={settings.reduceMotion}
+          />
+        )}
+
+        <div className="stage-top-hud">
+          <div className="stage-track-pill">
+            {activeArt ? <img src={activeArt} alt="" /> : <span className="dot-live" />}
+            <div>
+              <strong>{activeTitle || "Waiting for music"}</strong>
+              <span>{activeArtist || "Play Spotify, Chrome, or a local file"}</span>
             </div>
           </div>
-        ) : (
-          <div className="mono-sm">Play Spotify, Chrome/YouTube, or VLC to detect automatically.</div>
-        )}
-      </div>
+          <div className="stage-top-actions">
+            <button
+              type="button"
+              className={`d-chip${stageGlow ? " active" : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setStageGlow((g) => !g);
+              }}
+            >
+              glow {stageGlow ? "on" : "off"}
+            </button>
+            <button
+              type="button"
+              className="d-chip primary"
+              onClick={(e) => {
+                e.stopPropagation();
+                void enterOrExitStage(false);
+              }}
+            >
+              exit f11
+            </button>
+          </div>
+        </div>
 
-      <div className="panel">
-        <h2>Local File Player (no upload)</h2>
-        <label
-          className="drop-box"
-          onDragOver={(e: DragEvent) => e.preventDefault()}
-          onDrop={(e: DragEvent) => {
-            e.preventDefault();
-            void handleLocalFiles([...e.dataTransfer.files]);
-          }}
+        <div className="stage-canvas">
+          {lines.length > 0 ? (
+            <Lyrics
+              lines={lines}
+              index={idx}
+              sung={sung}
+              wordProgress={wordProgress}
+              style={effectiveStyle}
+              fontPack={settings.fontPack}
+              scale={Math.max(1.0, settings.lyricSize * 1.15)}
+              position={effectiveStyle === "thread" ? "bottom" : "center"}
+              accent={glowColors[0]}
+            />
+          ) : (
+            <div className="stage-empty">
+              <div className="stage-empty-kicker">stage mode · f11</div>
+              <p className="stage-empty-title">
+                pure black, just the <em>song</em>.
+              </p>
+              <span className="stage-empty-sub">
+                {activeTitle
+                  ? `Looking up synced lyrics for ${activeTitle}...`
+                  : "Play anything in Spotify, your browser, or drop a local track in Controls."}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div
+          className="stage-bottom-hud"
+          onClick={(e) => e.stopPropagation()}
         >
-          <input
-            type="file"
-            accept="audio/*,video/mp4,.lrc,.mp3,.m4a,.flac,.wav,.ogg,.opus,.mp4"
-            multiple
-            hidden
-            onChange={(e: ChangeEvent<HTMLInputElement>) => {
-              const f = [...(e.target.files ?? [])];
-              e.target.value = "";
-              if (f.length) void handleLocalFiles(f);
+          <div className="stage-group" role="group" aria-label="Lyric mode">
+            {STYLE_OPTIONS.filter((s) => s.id !== "off").map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                className={`d-chip${effectiveStyle === st.id ? " active" : ""}`}
+                onClick={() => void patchSetting("lyricStyle", st.id)}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+          <span className="stage-sep" aria-hidden="true" />
+          <div className="stage-group" role="group" aria-label="Font pack">
+            {FONT_OPTIONS.filter((f) => f.id !== "auto").map((fp) => (
+              <button
+                key={fp.id}
+                type="button"
+                className={`d-chip${settings.fontPack === fp.id ? " active" : ""}`}
+                onClick={() => void patchSetting("fontPack", fp.id)}
+              >
+                {fp.label}
+              </button>
+            ))}
+          </div>
+          <span className="stage-sep" aria-hidden="true" />
+          <div className="stage-group" role="group" aria-label="Mood preset">
+            {PRESET_LIST.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`d-chip orb-only${settings.palette === p.id ? " active" : ""}`}
+                title={p.id}
+                onClick={() => void patchSetting("palette", p.id)}
+              >
+                <span
+                  className="d-orb"
+                  style={{ background: `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})` }}
+                />
+              </button>
+            ))}
+          </div>
+          <span className="stage-hint">1/2/3 style · f font · g glow · esc exit</span>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------- WEBSITE-GRADE CONTROLS DASHBOARD ----------
+  return (
+    <div className="desk-root" style={themeVars}>
+      <div className="desk-rim-top" aria-hidden="true" />
+      <div className="desk-inner">
+        <header className="desk-header">
+          <div className="desk-brand">
+            <span className="desk-logo-mark" aria-hidden="true" />
+            <span>
+              lumos. <em>windows</em>
+            </span>
+          </div>
+          <div className="desk-head-actions">
+            <button
+              type="button"
+              className="d-btn primary"
+              onClick={() => void enterOrExitStage(true)}
+            >
+              fullscreen lyrics (F11)
+            </button>
+            <button
+              type="button"
+              className="d-btn"
+              onClick={() => {
+                const next = !overlayShown;
+                setOverlayShown(next);
+                void invoke("set_overlay_visible", { visible: next }).catch(() => {});
+              }}
+            >
+              {overlayShown ? "hide overlay" : "show overlay"}
+            </button>
+            <button
+              type="button"
+              className="d-btn danger"
+              onClick={() => void invoke("quit_app").catch(() => {})}
+            >
+              quit
+            </button>
+          </div>
+        </header>
+
+        {/* Now Playing hero card */}
+        <section className="d-card np-card">
+          <div className="d-kicker">now playing · smtc</div>
+          {activeTitle ? (
+            <div className="np-body">
+              {activeArt ? (
+                <img className="np-cover" src={activeArt} alt="" />
+              ) : (
+                <div
+                  className="np-cover np-cover-fallback"
+                  style={{
+                    background: `radial-gradient(circle at 30% 30%, ${glowColors[2]}, ${glowColors[0]} 55%, ${glowColors[1]})`,
+                  }}
+                />
+              )}
+              <div className="np-info">
+                <div className="np-title">{activeTitle}</div>
+                <div className="np-artist">{activeArtist || "Unknown artist"}</div>
+                <div className="np-tags">
+                  <span className={`d-badge${activePlaying ? " live" : ""}`}>
+                    {friendlyPlayerName(np?.sourceApp)} · {activePlaying ? "playing" : "paused"}
+                  </span>
+                  <span className="d-mono">
+                    {clock(np?.position ?? 0)} / {clock(np?.duration ?? 0)}
+                  </span>
+                  <span className="d-mono">beat {Math.round(audioLvl * 100)}%</span>
+                </div>
+                <div className="np-progress">
+                  <div className="np-progress-fill" style={{ width: `${progressPct}%` }} />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="np-empty">
+              <p>Play Spotify, Chrome/YouTube, or VLC and Lumos follows automatically.</p>
+              <button
+                type="button"
+                className="d-chip"
+                onClick={() => void enterOrExitStage(true)}
+              >
+                preview stage mode (F11)
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Mood Preset + Lyric Mode + Font Pack */}
+        <section className="d-card">
+          <div className="d-kicker">01 · glow mood</div>
+          <div className="chip-grid" role="group" aria-label="Glow presets">
+            {PRESET_LIST.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`d-chip${settings.palette === p.id ? " active" : ""}`}
+                onClick={() => void patchSetting("palette", p.id)}
+              >
+                <span
+                  className="d-orb"
+                  style={{ background: `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})` }}
+                />
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="d-divider" />
+
+          <div className="d-kicker">02 · lyric style</div>
+          <div className="style-grid" role="group" aria-label="Lyric styles">
+            {STYLE_OPTIONS.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                className={`d-style-card${settings.lyricStyle === st.id ? " active" : ""}`}
+                onClick={() => void patchSetting("lyricStyle", st.id)}
+              >
+                <strong>{st.label}</strong>
+                <span>{st.desc}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="d-divider" />
+
+          <div className="d-kicker">03 · font pack (offline ofl)</div>
+          <div className="font-grid" role="group" aria-label="Font packs">
+            {FONT_OPTIONS.map((fp) => (
+              <button
+                key={fp.id}
+                type="button"
+                className={`d-font-card fp-${fp.id === "auto" ? "calm" : fp.id}${
+                  settings.fontPack === fp.id ? " active" : ""
+                }`}
+                onClick={() => void patchSetting("fontPack", fp.id)}
+              >
+                <span className="d-font-sample">{fp.sample}</span>
+                <span className="d-font-label">{fp.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Fine tuning */}
+        <section className="d-card">
+          <div className="d-kicker">04 · fine tuning</div>
+          <div className="d-slider-row">
+            <div className="d-slider-head">
+              <span>Overlay opacity</span>
+              <span className="d-mono">{Math.round(settings.opacity * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              className="d-range"
+              min="0.2"
+              max="1"
+              step="0.05"
+              value={settings.opacity}
+              onChange={(e) => void patchSetting("opacity", Number(e.target.value))}
+            />
+          </div>
+
+          <div className="d-slider-row">
+            <div className="d-slider-head">
+              <span>Edge glow strength</span>
+              <span className="d-mono">{settings.glowSize}</span>
+            </div>
+            <input
+              type="range"
+              className="d-range"
+              min="4"
+              max="18"
+              step="1"
+              value={settings.glowSize}
+              onChange={(e) => void patchSetting("glowSize", Number(e.target.value))}
+            />
+          </div>
+
+          <div className="d-slider-row">
+            <div className="d-slider-head">
+              <span>Lyric scale</span>
+              <span className="d-mono">{Math.round(settings.lyricSize * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              className="d-range"
+              min="0.6"
+              max="1.5"
+              step="0.05"
+              value={settings.lyricSize}
+              onChange={(e) => void patchSetting("lyricSize", Number(e.target.value))}
+            />
+          </div>
+
+          <div className="d-slider-row">
+            <div className="d-slider-head">
+              <span>Sync nudge</span>
+              <span className="d-mono">{settings.syncOffsetMs} ms</span>
+            </div>
+            <input
+              type="range"
+              className="d-range"
+              min="-2000"
+              max="2000"
+              step="50"
+              value={settings.syncOffsetMs}
+              onChange={(e) => void patchSetting("syncOffsetMs", Number(e.target.value))}
+            />
+          </div>
+
+          <div className="d-select-row">
+            <span>Lyric position</span>
+            <select
+              className="d-select"
+              value={settings.lyricPosition}
+              onChange={(e) =>
+                void patchSetting("lyricPosition", e.target.value as AppSettings["lyricPosition"])
+              }
+            >
+              <option value="top">top</option>
+              <option value="center">center</option>
+              <option value="bottom">bottom</option>
+            </select>
+          </div>
+
+          <div className="d-select-row">
+            <span>Monitor</span>
+            <select
+              className="d-select"
+              value={settings.monitorIndex}
+              onChange={(e) => void patchSetting("monitorIndex", Number(e.target.value))}
+            >
+              {monitors.map((m) => (
+                <option key={m.index} value={m.index}>
+                  {m.name} ({m.width}×{m.height}){m.primary ? " ★" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
+
+        {/* Local player */}
+        <section className="d-card">
+          <div className="d-kicker">05 · local player (no upload)</div>
+          <label
+            className="d-dropzone"
+            onDragOver={(e: DragEvent) => e.preventDefault()}
+            onDrop={(e: DragEvent) => {
+              e.preventDefault();
+              void handleLocalFiles([...e.dataTransfer.files]);
+            }}
+          >
+            <input
+              type="file"
+              accept="audio/*,video/mp4,.lrc,.mp3,.m4a,.flac,.wav,.ogg,.opus,.mp4"
+              multiple
+              hidden
+              onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                const f = [...(e.target.files ?? [])];
+                e.target.value = "";
+                if (f.length) void handleLocalFiles(f);
+              }}
+            />
+            {localStatus}
+          </label>
+          <audio
+            ref={audioRef}
+            controls
+            className="d-audio"
+            onPlay={(e) => {
+              if (localMetaRef.current) {
+                const p: LocalTrackEvent = {
+                  ...localMetaRef.current,
+                  position: e.currentTarget.currentTime,
+                  playing: true,
+                };
+                setLocalOverride(p);
+                void emit("local-track", p).catch(() => {});
+              }
+            }}
+            onPause={(e) => {
+              if (localMetaRef.current) {
+                const p: LocalTrackEvent = {
+                  ...localMetaRef.current,
+                  position: e.currentTarget.currentTime,
+                  playing: false,
+                };
+                setLocalOverride(p);
+                void emit("local-track", p).catch(() => {});
+              }
+            }}
+            onSeeked={(e) => {
+              if (localMetaRef.current) {
+                const p: LocalTrackEvent = {
+                  ...localMetaRef.current,
+                  position: e.currentTarget.currentTime,
+                  playing: !e.currentTarget.paused,
+                };
+                setLocalOverride(p);
+                void emit("local-track", p).catch(() => {});
+              }
             }}
           />
-          {localStatus}
-        </label>
-        <audio
-          ref={audioRef}
-          controls
-          style={{ width: "100%", marginTop: 10, height: 34 }}
-          onPlay={(e) => {
-            if (localMetaRef.current) {
-              void emit("local-track", {
-                ...localMetaRef.current,
-                position: e.currentTarget.currentTime,
-                playing: true,
-              });
-            }
-          }}
-          onPause={(e) => {
-            if (localMetaRef.current) {
-              void emit("local-track", {
-                ...localMetaRef.current,
-                position: e.currentTarget.currentTime,
-                playing: false,
-              });
-            }
-          }}
-          onSeeked={(e) => {
-            if (localMetaRef.current) {
-              void emit("local-track", {
-                ...localMetaRef.current,
-                position: e.currentTarget.currentTime,
-                playing: !e.currentTarget.paused,
-              });
-            }
-          }}
-        />
-      </div>
+        </section>
 
-      <div className="panel">
-        <h2>Overlay &amp; Glow</h2>
-        <div className="ctrl-row">
-          <span>Click-through (Ctrl+Shift+L)</span>
-          <input
-            type="checkbox"
+        {/* System & Toggles */}
+        <section className="d-card">
+          <div className="d-kicker">06 · system &amp; hotkeys</div>
+          <ToggleRow
+            label="Click-through overlay"
+            sub="Ctrl+Shift+L"
             checked={settings.clickThrough}
-            onChange={(e) => void patchSetting("clickThrough", e.target.checked)}
+            onChange={(v) => void patchSetting("clickThrough", v)}
           />
-        </div>
-        <div className="ctrl-row">
-          <span>Always on top</span>
-          <input
-            type="checkbox"
+          <ToggleRow
+            label="Always on top"
             checked={settings.alwaysOnTop}
-            onChange={(e) => void patchSetting("alwaysOnTop", e.target.checked)}
+            onChange={(v) => void patchSetting("alwaysOnTop", v)}
           />
-        </div>
-        <div className="ctrl-row">
-          <span>Monitor</span>
-          <select
-            value={settings.monitorIndex}
-            onChange={(e) => void patchSetting("monitorIndex", Number(e.target.value))}
-          >
-            {monitors.map((m) => (
-              <option key={m.index} value={m.index}>
-                {m.name} ({m.width}×{m.height}){m.primary ? " ★" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="ctrl-row">
-          <span>Palette</span>
-          <select
-            value={settings.palette}
-            onChange={(e) => void patchSetting("palette", e.target.value)}
-          >
-            {Object.keys(PRESETS).map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="ctrl-row">
-          <span>Opacity ({Math.round(settings.opacity * 100)}%)</span>
-          <input
-            type="range"
-            min="0.2"
-            max="1"
-            step="0.05"
-            value={settings.opacity}
-            onChange={(e) => void patchSetting("opacity", Number(e.target.value))}
-          />
-        </div>
-        <div className="ctrl-row">
-          <span>Glow intensity ({settings.glowSize})</span>
-          <input
-            type="range"
-            min="4"
-            max="18"
-            step="1"
-            value={settings.glowSize}
-            onChange={(e) => void patchSetting("glowSize", Number(e.target.value))}
-          />
-        </div>
-        <div className="ctrl-row">
-          <span>Lyric style</span>
-          <select
-            value={settings.lyricStyle}
-            onChange={(e) => void patchSetting("lyricStyle", e.target.value as AppSettings["lyricStyle"])}
-          >
-            <option value="sing">sing</option>
-            <option value="thread">thread</option>
-            <option value="poster">poster</option>
-            <option value="off">off</option>
-          </select>
-        </div>
-        <div className="ctrl-row">
-          <span>Font pack</span>
-          <select
-            value={settings.fontPack}
-            onChange={(e) => void patchSetting("fontPack", e.target.value as AppSettings["fontPack"])}
-          >
-            <option value="auto">auto (by style)</option>
-            <option value="calm">calm (Manrope)</option>
-            <option value="poster">poster (Anton)</option>
-            <option value="mono">mono (JetBrains Mono)</option>
-            <option value="serif">serif (Instrument Serif)</option>
-            <option value="round">round (Nunito)</option>
-          </select>
-        </div>
-        <div className="ctrl-row">
-          <span>Lyric position</span>
-          <select
-            value={settings.lyricPosition}
-            onChange={(e) =>
-              void patchSetting("lyricPosition", e.target.value as AppSettings["lyricPosition"])
-            }
-          >
-            <option value="top">top</option>
-            <option value="center">center</option>
-            <option value="bottom">bottom</option>
-          </select>
-        </div>
-        <div className="ctrl-row">
-          <span>Lyric size ({Math.round(settings.lyricSize * 100)}%)</span>
-          <input
-            type="range"
-            min="0.6"
-            max="1.5"
-            step="0.05"
-            value={settings.lyricSize}
-            onChange={(e) => void patchSetting("lyricSize", Number(e.target.value))}
-          />
-        </div>
-        <div className="ctrl-row">
-          <span>Sync nudge ({settings.syncOffsetMs} ms)</span>
-          <input
-            type="range"
-            min="-2000"
-            max="2000"
-            step="50"
-            value={settings.syncOffsetMs}
-            onChange={(e) => void patchSetting("syncOffsetMs", Number(e.target.value))}
-          />
-        </div>
-      </div>
-
-      <div className="panel">
-        <h2>System &amp; Accessibility</h2>
-        <div className="ctrl-row">
-          <span>Ambient idle glow</span>
-          <input
-            type="checkbox"
+          <ToggleRow
+            label="Ambient idle glow"
+            sub="Off keeps screen dark"
             checked={settings.ambientIdle}
-            onChange={(e) => void patchSetting("ambientIdle", e.target.checked)}
+            onChange={(v) => void patchSetting("ambientIdle", v)}
           />
-        </div>
-        <div className="ctrl-row">
-          <span>Game mode (low GPU)</span>
-          <input
-            type="checkbox"
+          <ToggleRow
+            label="Game mode (low GPU)"
             checked={settings.gameModeLowGpu}
-            onChange={(e) => void patchSetting("gameModeLowGpu", e.target.checked)}
+            onChange={(v) => void patchSetting("gameModeLowGpu", v)}
           />
-        </div>
-        <div className="ctrl-row">
-          <span>Reduce motion</span>
-          <input
-            type="checkbox"
+          <ToggleRow
+            label="Reduce motion"
             checked={settings.reduceMotion}
-            onChange={(e) => void patchSetting("reduceMotion", e.target.checked)}
+            onChange={(v) => void patchSetting("reduceMotion", v)}
           />
-        </div>
-        <div className="ctrl-row">
-          <span>Start with Windows</span>
-          <input
-            type="checkbox"
+          <ToggleRow
+            label="Start with Windows"
             checked={settings.autostart}
-            onChange={(e) => void patchSetting("autostart", e.target.checked)}
+            onChange={(v) => void patchSetting("autostart", v)}
           />
-        </div>
-        <div className="ctrl-row">
-          <span className="mono-sm">Ctrl+Shift+B overlay · Ctrl+Shift+L click-through · Ctrl+Shift+Q quit</span>
-          <button className="c-btn" onClick={() => void invoke("clear_cache_cmd")}>
-            Clear cache
-          </button>
-        </div>
+
+          <div className="d-hotkey-foot">
+            <span className="d-mono">
+              F11 stage · Ctrl+Shift+B overlay · Ctrl+Shift+L click · Ctrl+Shift+Q quit
+            </span>
+            <button
+              type="button"
+              className="d-chip"
+              onClick={() => void invoke("clear_cache_cmd").catch(() => {})}
+            >
+              clear cache
+            </button>
+          </div>
+        </section>
       </div>
     </div>
+  );
+}
+
+function ToggleRow({
+  label,
+  sub,
+  checked,
+  onChange,
+}: {
+  label: string;
+  sub?: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="d-toggle-row"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="d-toggle-text">
+        <span>{label}</span>
+        {sub && <span className="d-mono">{sub}</span>}
+      </span>
+      <span className={`d-switch${checked ? " on" : ""}`} aria-hidden="true">
+        <span className="d-switch-thumb" />
+      </span>
+    </button>
   );
 }
