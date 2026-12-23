@@ -358,6 +358,7 @@ function ControlsView() {
   const [localOverride, setLocalOverride] = useState<LocalTrackEvent | null>(null);
   const [localStatus, setLocalStatus] = useState("Drop audio + .lrc here (stays on disk)");
   const [overlayShown, setOverlayShown] = useState(true);
+  const wasOverlayShownRef = useRef(true);
   const [stageMode, setStageMode] = useState(false);
   const [stageGlow, setStageGlow] = useState(true);
   const [lyricTint, setLyricTint] = useState(() => {
@@ -495,12 +496,19 @@ function ControlsView() {
   const enterOrExitStage = useCallback(async (enable: boolean) => {
     setStageMode(enable);
     setHudVisible(true);
+    if (enable) {
+      // Hide the transparent floating overlay so lyrics never render twice under F11 Stage Mode.
+      wasOverlayShownRef.current = overlayShown;
+      void invoke("set_overlay_visible", { visible: false }).catch(() => {});
+    } else if (wasOverlayShownRef.current) {
+      void invoke("set_overlay_visible", { visible: true }).catch(() => {});
+    }
     try {
       await getCurrentWindow().setFullscreen(enable);
     } catch {
       // Also works in browser preview where Tauri API is unavailable
     }
-  }, []);
+  }, [overlayShown]);
 
   const pokeHud = useCallback(() => {
     setHudVisible(true);
@@ -684,10 +692,22 @@ function ControlsView() {
             reduceMotion={settings.reduceMotion}
           />
         )}
+        <div
+          className={`stage-orb-aura${activePlaying ? " is-playing" : ""}`}
+          aria-hidden="true"
+        />
 
         <div className="stage-top-hud">
           <div className="stage-track-pill">
-            {activeArt ? <img src={activeArt} alt="" /> : <span className="dot-live" />}
+            {activeArt ? (
+              <img
+                className={`stage-art-disc${activePlaying ? " is-spinning" : ""}`}
+                src={activeArt}
+                alt=""
+              />
+            ) : (
+              <span className={`stage-art-disc fallback${activePlaying ? " is-spinning" : ""}`} />
+            )}
             <div>
               <strong>{activeTitle || "Waiting for music"}</strong>
               <span>{activeArtist || "Play Spotify, Chrome, or a local file"}</span>

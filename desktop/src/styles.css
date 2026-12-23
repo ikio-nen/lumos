@@ -657,9 +657,9 @@ body,
 .desk-logo-mark {
   width: 14px;
   height: 14px;
-  border-radius: 4px;
-  background: linear-gradient(135deg, var(--c-rim), var(--c-a) 55%, var(--c-b));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--c-a) 55%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, var(--c-rim), var(--c-a) 55%, var(--c-b));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c-a) 62%, transparent);
 }
 .desk-head-actions {
   display: flex;
@@ -738,12 +738,13 @@ body,
   gap: 14px;
 }
 .np-cover {
-  width: 64px;
-  height: 64px;
-  border-radius: 12px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 2px solid color-mix(in srgb, var(--c-a) 45%, rgba(255, 255, 255, 0.16));
+  box-shadow: 0 0 22px -4px color-mix(in srgb, var(--c-a) 50%, transparent);
 }
 .np-info {
   min-width: 0;
@@ -1075,6 +1076,52 @@ body,
   user-select: none;
   font-family: "Manrope", system-ui, sans-serif;
 }
+/* Soft circular ambient halo behind Stage Mode lyrics */
+.stage-orb-aura {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(62vmin, 620px);
+  height: min(62vmin, 620px);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--c-a) 22%, transparent) 0%,
+    color-mix(in srgb, var(--c-b) 10%, transparent) 44%,
+    transparent 74%
+  );
+  filter: blur(28px);
+  opacity: 0.7;
+  transition: opacity 600ms ease;
+}
+.stage-orb-aura.is-playing {
+  animation: orb-breathe 4.2s ease-in-out infinite;
+}
+@keyframes orb-breathe {
+  0%, 100% { opacity: 0.55; transform: translate(-50%, -50%) scale(0.96); }
+  50% { opacity: 0.92; transform: translate(-50%, -50%) scale(1.04); }
+}
+.stage-art-disc {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1.5px solid color-mix(in srgb, var(--c-a) 55%, rgba(255, 255, 255, 0.2));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c-a) 45%, transparent);
+}
+.stage-art-disc.fallback {
+  background: radial-gradient(circle at 32% 32%, var(--c-rim), var(--c-a) 55%, var(--c-b));
+}
+.stage-art-disc.is-spinning {
+  animation: disc-spin 18s linear infinite;
+}
+@keyframes disc-spin {
+  to { transform: rotate(360deg); }
+}
 .stage-canvas {
   position: fixed;
   inset: 0;
@@ -1267,8 +1314,8 @@ body,
   backdrop-filter: blur(16px);
 }
 .stage-track-pill img {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   object-fit: cover;
 }
