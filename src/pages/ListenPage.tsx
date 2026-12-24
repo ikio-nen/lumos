@@ -23,6 +23,7 @@ type SpotifyStatus = {
   scopes?: string;
   syncEnabled?: boolean;
   recentlyPlayedEnabled?: boolean;
+  libraryAvailable?: boolean;
   libraryEnabled?: boolean;
   devModeLimit?: number;
 };
@@ -111,6 +112,9 @@ export function ListenPage({
   const [title, setTitle] = useState("No track loaded");
   const [artist, setArtist] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
+  // The Spotify poll reads lyrics through this ref so that loading them does not restart the poll.
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
   const [curIdx, setCurIdx] = useState(-1);
   const [sung, setSung] = useState(0);
   const [statusNote, setStatusNote] = useState("Drop a local file or unlock Spotify below.");
@@ -131,7 +135,7 @@ export function ListenPage({
   const [spAlbums, setSpAlbums] = useState<AlbumItem[]>([]);
   const [spPlaylists, setSpPlaylists] = useState<PlaylistItem[]>([]);
   const [spError, setSpError] = useState<string | null>(null);
-  const [spTrack, setSpTrack] = useState<{ title: string; artist: string; art: string | null; playing: boolean } | null>(null);
+  const [spTrack, setSpTrack] = useState<{ title: string; artist: string; art: string | null; playing: boolean; last?: boolean } | null>(null);
 
   const loadSpotifyStatus = useCallback(async () => {
     try {
@@ -244,9 +248,20 @@ export function ListenPage({
           ok: boolean;
           playing: boolean;
           track: { title: string; artist: string; duration: number; position: number; art: string | null } | null;
+          lastTrack?: { title: string; artist: string; art: string | null } | null;
         };
         if (!active || !data.ok || !data.track) {
           onPlayingChange(false);
+          // Idle: only fill an empty card. Never touch the stage or replace a song seen live.
+          const last = data.lastTrack;
+          if (active && last) {
+            setSpTrack((prev) => prev ?? { title: last.title, artist: last.artist, art: last.art, playing: false, last: true });
+          }
+          return;
+        }
+        // A paused Spotify session must not take the stage from a local file that is playing.
+        if (!data.playing && audioRef.current && !audioRef.current.paused) {
+          lastKey = "";
           return;
         }
         onPlayingChange(data.playing);
@@ -258,7 +273,9 @@ export function ListenPage({
           setArtist(data.track.artist);
           setStatusNote("Synced from Spotify");
           const lyr = await fetchLyrics(data.track.title, data.track.artist, data.track.duration);
-          if (active) setLines(lyr);
+          if (!active || key !== lastKey) return; // song changed while lyrics were loading
+          linesRef.current = lyr;
+          setLines(lyr);
           if (data.track.art) {
             const img = new Image();
             img.crossOrigin = "anonymous";
@@ -274,9 +291,10 @@ export function ListenPage({
             img.src = data.track.art;
           }
         }
-        const i = lineAt(lines, data.track.position);
+        const cur = linesRef.current;
+        const i = lineAt(cur, data.track.position);
         setCurIdx(i);
-        setSung(i >= 0 ? wordsAt(lines[i], data.track.position) : 0);
+        setSung(i >= 0 ? wordsAt(cur[i], data.track.position) : 0);
       } catch {
         // ignore transient poll errors
       }
@@ -287,7 +305,7 @@ export function ListenPage({
       active = false;
       window.clearInterval(id);
     };
-  }, [sp?.accessGranted, sp?.connected, sp?.syncEnabled, lines, loadSpotifyStatus, onPalette, onPlayingChange]);
+  }, [sp?.accessGranted, sp?.connected, sp?.syncEnabled, loadSpotifyStatus, onPalette, onPlayingChange]);
 
   async function toggleSpotifySetting(
     key: "syncEnabled" | "recentlyPlayedEnabled" | "libraryEnabled",
@@ -570,17 +588,19 @@ export function ListenPage({
                   onChange={(e) => void toggleSpotifySetting("recentlyPlayedEnabled", e.target.checked)}
                 />
               </div>
-              <div className="toggle">
-                <span>Liked songs, albums &amp; playlists</span>
-                <input
-                  type="checkbox"
-                  checked={Boolean(sp.libraryEnabled)}
-                  onChange={(e) => void toggleSpotifySetting("libraryEnabled", e.target.checked)}
-                />
-              </div>
+              {sp.libraryAvailable && (
+                <div className="toggle">
+                  <span>Liked songs, albums &amp; playlists</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(sp.libraryEnabled)}
+                    onChange={(e) => void toggleSpotifySetting("libraryEnabled", e.target.checked)}
+                  />
+                </div>
+              )}
               {spTrack && (
                 <div className="notice" style={{ marginTop: 10 }}>
-                  {spTrack.playing ? "Playing" : "Paused"}: <strong>{spTrack.title}</strong> —{" "}
+                  {spTrack.last ? "Last played" : spTrack.playing ? "Playing" : "Paused"}: <strong>{spTrack.title}</strong> —{" "}
                   {spTrack.artist}
                 </div>
               )}
@@ -588,7 +608,7 @@ export function ListenPage({
               {(sp.recentlyPlayedEnabled || sp.libraryEnabled) && (
                 <div style={{ marginTop: 12 }}>
                   <div className="row" style={{ marginBottom: 8 }}>
-                    {(["recent", "liked", "albums", "playlists"] as LibraryTab[]).map((t) => (
+                    {((sp.libraryAvailable ? ["recent", "liked", "albums", "playlists"] : ["recent"]) as LibraryTab[]).map((t) => (
                       <button
                         key={t}
                         type="button"

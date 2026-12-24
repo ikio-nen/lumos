@@ -19,6 +19,14 @@ export const ACCESS_COOKIE = "lumos_access";
 const SESSION_COOKIE = "lumos_sp_sid";
 const ACCOUNTS_BASE = "https://accounts.spotify.com";
 const API_BASE = "https://api.spotify.com/v1";
+const LIBRARY_SCOPES = ["user-library-read", "playlist-read-private"];
+const LAST_TRACK_TTL_MS = 45_000;
+
+/** Library endpoints only work for connections that were granted the (no longer requested) library scopes. */
+function hasLibraryScopes(row: Pick<SpotifyConnectionRow, "scopes">): boolean {
+  const granted = row.scopes.split(/\s+/);
+  return LIBRARY_SCOPES.every((s) => granted.includes(s));
+}
 
 function json(data: unknown, status = 200, extraHeaders?: Headers): Response {
   const headers = new Headers(extraHeaders);
@@ -297,7 +305,8 @@ export async function handleSpotifyStatus(req: Request, env: Env): Promise<Respo
     scopes: row.scopes,
     syncEnabled: Boolean(row.sync_enabled),
     recentlyPlayedEnabled: Boolean(row.recently_played_enabled),
-    libraryEnabled: Boolean(row.library_enabled),
+    libraryAvailable: hasLibraryScopes(row),
+    libraryEnabled: Boolean(row.library_enabled) && hasLibraryScopes(row),
     updatedAt: row.updated_at,
     devModeLimit: 5,
   });
@@ -375,7 +384,13 @@ export async function handleSpotifyCallback(req: Request, env: Env, url: URL): P
   if (stored) {
     await env.DB.prepare("DELETE FROM spotify_oauth_states WHERE state = ?").bind(state).run();
   }
-  if (!stored || stored.expires_at < Date.now() || !stored.token_id) {
+  // The browser finishing the flow must be the one that started it, or tokens land in someone else's session.
+  if (
+    !stored ||
+    stored.expires_at < Date.now() ||
+    !stored.token_id ||
+    readCookie(req, SESSION_COOKIE) !== stored.session_id
+  ) {
     return Response.redirect(`${origin}/listen?spotify_error=invalid_state`, 302);
   }
 
@@ -417,7 +432,7 @@ export async function handleSpotifyCallback(req: Request, env: Env, url: URL): P
   const accessEnc = await encryptSecret(secret, exchanged.accessToken);
   const expiresAt = now + exchanged.expiresIn * 1000;
 
-  // Privacy: BOTH toggles default to OFF (0) on fresh connect.
+  // Privacy: all toggles default to OFF (0) on fresh connect, and reset when a different access token relinks.
   await env.DB.prepare(
     `INSERT INTO spotify_connections (session_id, token_id, linked_email, spotify_user_id, display_name, refresh_token_enc, access_token_enc, access_expires_at, scopes, sync_enabled, recently_played_enabled, library_enabled, created_at, updated_at)
      VALUES (?, ?, ?, NULL, 'Spotify Connected', ?, ?, ?, ?, 0, 0, 0, ?, ?)
@@ -428,6 +443,9 @@ export async function handleSpotifyCallback(req: Request, env: Env, url: URL): P
        access_token_enc = excluded.access_token_enc,
        access_expires_at = excluded.access_expires_at,
        scopes = excluded.scopes,
+       sync_enabled = CASE WHEN token_id = excluded.token_id THEN sync_enabled ELSE 0 END,
+       recently_played_enabled = CASE WHEN token_id = excluded.token_id THEN recently_played_enabled ELSE 0 END,
+       library_enabled = CASE WHEN token_id = excluded.token_id THEN library_enabled ELSE 0 END,
        updated_at = excluded.updated_at`,
   )
     .bind(
@@ -484,6 +502,9 @@ export async function handleSpotifySettings(req: Request, env: Env): Promise<Res
         ? 1
         : 0
       : row.library_enabled ?? 0;
+  if (body.libraryEnabled === true && !hasLibraryScopes(row)) {
+    return json({ ok: false, error: "This Spotify connection does not include library access." }, 400);
+  }
 
   await env.DB.prepare(
     "UPDATE spotify_connections SET sync_enabled = ?, recently_played_enabled = ?, library_enabled = ?, updated_at = ? WHERE session_id = ?",
@@ -497,6 +518,71 @@ export async function handleSpotifySettings(req: Request, env: Env): Promise<Res
     recentlyPlayedEnabled: Boolean(recentEnabled),
     libraryEnabled: Boolean(libraryEnabled),
   });
+}
+
+interface LastTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  position: number;
+  art: string | null;
+  url: string | null;
+  playedAt: string;
+}
+
+// ponytail: per-isolate cache, move to KV/D1 if idle polling still hits Spotify's quota.
+// Keyed by the encrypted refresh token, which is unique to each link, so relinking never sees old data.
+const lastTrackCache = new Map<string, { expires: number; track: LastTrack | null }>();
+
+/** Most recently played track, or null. Never throws; failures are cached too so a 429 is not hammered. */
+async function getLastTrack(row: SpotifyConnectionRow, accessToken: string): Promise<LastTrack | null> {
+  const now = Date.now();
+  const cached = lastTrackCache.get(row.refresh_token_enc);
+  if (cached && cached.expires > now) return cached.track;
+
+  let track: LastTrack | null = null;
+  try {
+    const res = await fetch(`${API_BASE}/me/player/recently-played?limit=1`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        items?: {
+          played_at: string;
+          track?: {
+            id?: string | null;
+            name?: string;
+            duration_ms?: number;
+            artists?: { name: string }[] | null;
+            album?: { name?: string; images?: { url: string }[] | null } | null;
+            external_urls?: { spotify?: string };
+          } | null;
+        }[];
+      };
+      const first = data.items?.[0];
+      if (first?.track) {
+        track = {
+          id: first.track.id ?? "",
+          title: first.track.name ?? "",
+          artist: (first.track.artists ?? []).map((a) => a.name).join(", "),
+          album: first.track.album?.name ?? "",
+          duration: (first.track.duration_ms ?? 0) / 1000,
+          position: 0,
+          art: first.track.album?.images?.[0]?.url ?? null,
+          url: first.track.external_urls?.spotify ?? null,
+          playedAt: first.played_at,
+        };
+      }
+    }
+  } catch (e) {
+    console.error("spotify last track lookup failed", e);
+  }
+
+  for (const [key, entry] of lastTrackCache) if (entry.expires <= now) lastTrackCache.delete(key);
+  lastTrackCache.set(row.refresh_token_enc, { expires: now + LAST_TRACK_TTL_MS, track });
+  return track;
 }
 
 export async function handleSpotifyNowPlaying(req: Request, env: Env): Promise<Response> {
@@ -522,50 +608,15 @@ export async function handleSpotifyNowPlaying(req: Request, env: Env): Promise<R
   const spRes = await fetch(`${API_BASE}/me/player/currently-playing`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  if (spRes.status === 204 || !spRes.ok) {
-    // Match Between's behavior: when nothing is actively playing (204) or Spotify rejects
-    // currently-playing, fall back cleanly to the most recently played track instead of failing.
-    const recentRes = await fetch(`${API_BASE}/me/player/recently-played?limit=1`, {
-      headers: { authorization: `Bearer ${accessToken}` },
-    });
-    if (recentRes.ok) {
-      const recentData = (await recentRes.json()) as {
-        items?: {
-          played_at: string;
-          track: {
-            id: string;
-            name: string;
-            duration_ms: number;
-            artists: { name: string }[];
-            album: { name: string; images: { url: string }[] };
-            external_urls?: { spotify?: string };
-          };
-        }[];
-      };
-      const first = recentData.items?.[0];
-      if (first?.track) {
-        return json({
-          ok: true,
-          enabled: true,
-          playing: false,
-          lastPlayedAt: first.played_at,
-          serverAt: Date.now(),
-          track: {
-            id: first.track.id,
-            title: first.track.name,
-            artist: first.track.artists.map((a) => a.name).join(", "),
-            album: first.track.album.name,
-            duration: first.track.duration_ms / 1000,
-            progress: 0,
-            art: first.track.album.images[0]?.url ?? null,
-            url: first.track.external_urls?.spotify ?? null,
-          },
-        });
-      }
+  if (spRes.status === 204 || spRes.status === 403) {
+    // Nothing playing (204) or currently-playing refused (403): offer the last played track, kept apart
+    // from `track` so clients never mistake it for live playback. Needs the recently-played opt-in.
+    const lastTrack = row.recently_played_enabled ? await getLastTrack(row, accessToken) : null;
+    if (spRes.status === 204 || lastTrack) {
+      return json({ ok: true, enabled: true, playing: false, track: null, lastTrack, serverAt: Date.now() });
     }
-    if (spRes.status === 204) {
-      return json({ ok: true, enabled: true, playing: false, track: null, serverAt: Date.now() });
-    }
+  }
+  if (!spRes.ok) {
     return spotifyApiError(spRes);
   }
 
@@ -673,7 +724,7 @@ export async function handleSpotifyLikedTracks(req: Request, env: Env): Promise<
     .bind(sid, access.token.id)
     .first<SpotifyConnectionRow>();
   if (!row) return json({ ok: false, error: "Not connected." }, 401);
-  if (!row.library_enabled) return json({ ok: true, enabled: false, items: [] });
+  if (!row.library_enabled || !hasLibraryScopes(row)) return json({ ok: true, enabled: false, items: [] });
 
   const accessToken = await getValidAccessToken(env, row);
   if (!accessToken) return json({ ok: false, error: "Spotify session expired. Reconnect to continue." }, 401);
@@ -721,7 +772,7 @@ export async function handleSpotifyAlbums(req: Request, env: Env): Promise<Respo
     .bind(sid, access.token.id)
     .first<SpotifyConnectionRow>();
   if (!row) return json({ ok: false, error: "Not connected." }, 401);
-  if (!row.library_enabled) return json({ ok: true, enabled: false, items: [] });
+  if (!row.library_enabled || !hasLibraryScopes(row)) return json({ ok: true, enabled: false, items: [] });
 
   const accessToken = await getValidAccessToken(env, row);
   if (!accessToken) return json({ ok: false, error: "Spotify session expired. Reconnect to continue." }, 401);
@@ -768,7 +819,7 @@ export async function handleSpotifyPlaylists(req: Request, env: Env): Promise<Re
     .bind(sid, access.token.id)
     .first<SpotifyConnectionRow>();
   if (!row) return json({ ok: false, error: "Not connected." }, 401);
-  if (!row.library_enabled) return json({ ok: true, enabled: false, items: [] });
+  if (!row.library_enabled || !hasLibraryScopes(row)) return json({ ok: true, enabled: false, items: [] });
 
   const accessToken = await getValidAccessToken(env, row);
   if (!accessToken) return json({ ok: false, error: "Spotify session expired. Reconnect to continue." }, 401);

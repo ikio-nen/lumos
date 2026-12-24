@@ -11,7 +11,7 @@
     "build": "vite build",
     "bundle:installer": "node scripts/bundle-installer.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
-    "test": "node --no-warnings --test test/",
+    "test": "node --no-warnings --test \"test/*.test.ts\"",
     "db:migrate:local": "wrangler d1 migrations apply lumos-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply lumos-db --remote",
     "cf:types": "wrangler types"

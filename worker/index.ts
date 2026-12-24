@@ -463,7 +463,9 @@ async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<R
   if (!cleanKey.includes("..")) {
     const assetUrl = new URL(`/_private/${cleanKey}`, req.url);
     const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString()));
-    if (assetRes.ok && assetRes.body) {
+    // SPA not_found_handling answers a missing file with index.html (200), so HTML means "not bundled".
+    const isSpaFallback = (assetRes.headers.get("content-type") ?? "").startsWith("text/html");
+    if (assetRes.ok && assetRes.body && !isSpaFallback) {
       streamBody = assetRes.body;
       const lenHeader = Number(assetRes.headers.get("content-length") ?? "");
       sizeBytes = Number.isFinite(lenHeader) && lenHeader > 0 ? lenHeader : cfg.installerSizeBytes;
