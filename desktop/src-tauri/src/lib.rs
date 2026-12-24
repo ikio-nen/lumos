@@ -86,11 +86,14 @@ fn get_smtc_status() -> smtc::SmtcStatus {
     smtc::probe_status()
 }
 
-/// Native Rust HTTP GET helper strictly allowlisted to LRCLIB and iTunes Search.
-/// Eliminates WebView2 CORS preflight failures when fetching lyrics for Edge/YouTube tabs.
+/// Native Rust HTTP GET helper strictly allowlisted to LRCLIB, iTunes Search, and Lumos update config.
+/// Eliminates WebView2 CORS preflight failures when fetching lyrics or checking for updates.
 #[tauri::command]
 fn http_get_json(url: String) -> Result<String, String> {
-    let allowed = url.starts_with("https://lrclib.net/") || url.starts_with("https://itunes.apple.com/");
+    let allowed = url.starts_with("https://lrclib.net/")
+        || url.starts_with("https://itunes.apple.com/")
+        || url.starts_with("https://lumos.745482.xyz/api/config")
+        || url.starts_with("https://lumos-windows.falacylabs.workers.dev/api/config");
     if !allowed {
         return Err("URL host is not allowlisted".to_string());
     }
@@ -99,11 +102,82 @@ fn http_get_json(url: String) -> Result<String, String> {
         .build();
     let res = agent
         .get(&url)
-        .set("User-Agent", "LumosWindows/0.1.0 (https://github.com/ikio-nen/lumos)")
+        .set("User-Agent", "LumosWindows/0.2.0 (https://github.com/ikio-nen/lumos)")
         .set("Accept", "application/json")
         .call()
         .map_err(|e| format!("HTTP error: {e}"))?;
     res.into_string().map_err(|e| format!("Read error: {e}"))
+}
+
+/// In-app hot updater: verifies email-bound token against Lumos Worker, streams the signed
+/// NSIS setup exe to %TEMP%, validates size, and launches the installer without opening a browser.
+#[tauri::command]
+fn download_and_run_update(base_url: String, token: String, email: String) -> Result<String, String> {
+    let base = base_url.trim_end_matches('/');
+    let allowed = base == "https://lumos.745482.xyz"
+        || base == "https://lumos-windows.falacylabs.workers.dev";
+    if !allowed {
+        return Err("Update server URL is not allowlisted".to_string());
+    }
+    if token.trim().len() < 8 {
+        return Err("Enter a valid access token".to_string());
+    }
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(90))
+        .build();
+    let verify_url = format!("{base}/api/token/verify");
+    let body = serde_json::json!({
+        "token": token.trim(),
+        "email": email.trim(),
+    });
+    let verify_res = agent
+        .post(&verify_url)
+        .set("User-Agent", "LumosWindows/0.2.0")
+        .set("Content-Type", "application/json")
+        .send_string(&body.to_string())
+        .map_err(|e| format!("Token check failed: {e}"))?;
+    let json_text = verify_res.into_string().map_err(|e| e.to_string())?;
+    let parsed: serde_json::Value =
+        serde_json::from_str(&json_text).map_err(|e| format!("Bad server response: {e}"))?;
+    if parsed.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+        let msg = parsed
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Token rejected");
+        return Err(msg.to_string());
+    }
+    let dl_path = parsed
+        .get("downloadUrl")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "Server did not return a download link".to_string())?;
+    let dl_url = if dl_path.starts_with("https://") {
+        dl_path.to_string()
+    } else {
+        format!("{base}{dl_path}")
+    };
+
+    let dl_res = agent
+        .get(&dl_url)
+        .set("User-Agent", "LumosWindows/0.2.0")
+        .call()
+        .map_err(|e| format!("Download failed: {e}"))?;
+    let mut reader = dl_res.into_reader();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut reader, &mut bytes).map_err(|e| format!("Read error: {e}"))?;
+    if bytes.len() < 400_000 {
+        return Err("Downloaded file was too small to be a valid installer".to_string());
+    }
+    let temp_path = std::env::temp_dir().join("Lumos-Update-Setup.exe");
+    std::fs::write(&temp_path, &bytes).map_err(|e| format!("Could not save installer: {e}"))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &temp_path.to_string_lossy()])
+            .spawn()
+            .map_err(|e| format!("Could not launch installer: {e}"))?;
+    }
+    Ok(temp_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -426,6 +500,7 @@ pub fn run() {
             smtc_control,
             get_smtc_status,
             http_get_json,
+            download_and_run_update,
             open_external_url,
             set_keep_awake,
         ])

@@ -31,6 +31,7 @@ pub struct AppSettings {
     pub portal_url: String,
     pub sync_offset_ms: i32,
     pub monitor_index: usize,
+    pub stage_bg_opacity: f64,
 }
 
 pub const SETTINGS_VERSION: u32 = 2;
@@ -63,6 +64,7 @@ impl Default for AppSettings {
             portal_url: "https://lumos.745482.xyz/listen".into(),
             sync_offset_ms: 0,
             monitor_index: 0,
+            stage_bg_opacity: 0.78,
         }
     }
 }

@@ -52,6 +52,32 @@ const BG_MODE_OPTIONS: { id: StageBgMode; label: string; desc: string }[] = [
   { id: "off", label: "black", desc: "Pure dark" },
 ];
 
+const CURRENT_APP_VERSION = "0.2.0";
+
+const POSITION_GRID: { id: AppSettings["lyricPosition"]; label: string; glyph: string }[] = [
+  { id: "top-left", label: "top left", glyph: "↖" },
+  { id: "top", label: "top center", glyph: "↑" },
+  { id: "top-right", label: "top right", glyph: "↗" },
+  { id: "left", label: "middle left", glyph: "←" },
+  { id: "center", label: "center", glyph: "•" },
+  { id: "right", label: "middle right", glyph: "→" },
+  { id: "bottom-left", label: "bottom left", glyph: "↙" },
+  { id: "bottom", label: "bottom center", glyph: "↓" },
+  { id: "bottom-right", label: "bottom right", glyph: "↘" },
+];
+
+function isNewerVersion(remote: string, local: string): boolean {
+  const r = remote.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const l = local.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(r.length, l.length); i++) {
+    const rv = r[i] ?? 0;
+    const lv = l[i] ?? 0;
+    if (rv > lv) return true;
+    if (rv < lv) return false;
+  }
+  return false;
+}
+
 const LOCAL_AUDIO_EXT = /\.(mp3|m4a|flac|wav|ogg|oga|opus|mp4|webm)$/i;
 
 const STYLE_OPTIONS: { id: LyricStyle; label: string; desc: string }[] = [
@@ -482,6 +508,77 @@ function ControlsView() {
     return "rain";
   });
   const [hudVisible, setHudVisible] = useState(true);
+  const [updateInfo, setUpdateInfo] = useState<{
+    latestVersion: string;
+    releaseNotes: string;
+    available: boolean;
+    checkedAt: number;
+  } | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [updateEmail, setUpdateEmail] = useState(() => {
+    try {
+      return localStorage.getItem("lumos:updateEmail") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [updateToken, setUpdateToken] = useState("");
+
+  const portalOrigin = (() => {
+    try {
+      return new URL(settings.portalUrl || "https://lumos.745482.xyz").origin;
+    } catch {
+      return "https://lumos.745482.xyz";
+    }
+  })();
+
+  const checkForUpdates = useCallback(async () => {
+    setUpdateBusy(true);
+    setUpdateMsg(null);
+    try {
+      const raw = await invoke<string>("http_get_json", { url: `${portalOrigin}/api/config` });
+      const data = JSON.parse(raw) as { latestVersion?: string; releaseNotes?: string };
+      const latest = data.latestVersion || CURRENT_APP_VERSION;
+      const available = isNewerVersion(latest, CURRENT_APP_VERSION);
+      setUpdateInfo({
+        latestVersion: latest,
+        releaseNotes: data.releaseNotes ?? "",
+        available,
+        checkedAt: Date.now(),
+      });
+      setUpdateMsg(available ? `New version v${latest} is ready.` : `You're up to date (v${CURRENT_APP_VERSION}).`);
+    } catch (err) {
+      setUpdateMsg(`Could not check updates: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setUpdateBusy(false);
+    }
+  }, [portalOrigin]);
+
+  const installHotUpdate = useCallback(async () => {
+    setUpdateBusy(true);
+    setUpdateMsg("Verifying token & downloading update...");
+    try {
+      if (updateEmail.trim()) {
+        localStorage.setItem("lumos:updateEmail", updateEmail.trim());
+      }
+      const savedPath = await invoke<string>("download_and_run_update", {
+        baseUrl: portalOrigin,
+        token: updateToken.trim(),
+        email: updateEmail.trim(),
+      });
+      setUpdateMsg(`Launched installer: ${savedPath}. Close Lumos to finish updating.`);
+    } catch (err) {
+      setUpdateMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUpdateBusy(false);
+    }
+  }, [portalOrigin, updateToken, updateEmail]);
+
+  useEffect(() => {
+    void checkForUpdates();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const selectColorMode = useCallback((mode: LyricColorMode) => {
     setLyricColorMode(mode);
@@ -1048,10 +1145,13 @@ function ControlsView() {
                 <span>bg {Math.round(settings.stageBgOpacity * 100)}%</span>
                 <input
                   type="range"
-                  min={0.1}
+                  min={0}
                   max={1}
                   step={0.02}
                   value={settings.stageBgOpacity}
+                  onInput={(e) =>
+                    void patchSetting("stageBgOpacity", Number((e.target as HTMLInputElement).value))
+                  }
                   onChange={(e) => void patchSetting("stageBgOpacity", Number(e.target.value))}
                 />
               </label>
@@ -1279,6 +1379,15 @@ function ControlsView() {
             </span>
           </div>
           <div className="desk-head-actions">
+            {updateInfo?.available && (
+              <button
+                type="button"
+                className="d-btn update-badge"
+                onClick={() => setActiveTab("system")}
+              >
+                update v{updateInfo.latestVersion}
+              </button>
+            )}
             <button
               type="button"
               className="d-btn primary"
@@ -1460,10 +1569,13 @@ function ControlsView() {
               </div>
               <input
                 type="range"
-                min={0.1}
+                min={0}
                 max={1}
                 step={0.02}
                 value={settings.stageBgOpacity}
+                onInput={(e) =>
+                  void patchSetting("stageBgOpacity", Number((e.target as HTMLInputElement).value))
+                }
                 onChange={(e) => void patchSetting("stageBgOpacity", Number(e.target.value))}
               />
             </div>
@@ -1716,19 +1828,27 @@ function ControlsView() {
               />
             </div>
 
-            <div className="d-select-row">
-              <span>Lyric position</span>
-              <select
-                className="d-select"
-                value={settings.lyricPosition}
-                onChange={(e) =>
-                  void patchSetting("lyricPosition", e.target.value as AppSettings["lyricPosition"])
-                }
-              >
-                <option value="top">top</option>
-                <option value="center">center</option>
-                <option value="bottom">bottom</option>
-              </select>
+            <div className="pos-row">
+              <div>
+                <div className="d-kicker" style={{ margin: 0 }}>lyric position</div>
+                <div className="d-mono" style={{ marginTop: 4 }}>
+                  {POSITION_GRID.find((p) => p.id === settings.lyricPosition)?.label ?? settings.lyricPosition}
+                </div>
+              </div>
+              <div className="pos-grid" role="group" aria-label="Lyric screen position">
+                {POSITION_GRID.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    title={p.label}
+                    aria-label={p.label}
+                    className={`pos-cell${settings.lyricPosition === p.id ? " active" : ""}`}
+                    onClick={() => void patchSetting("lyricPosition", p.id)}
+                  >
+                    {p.glyph}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="d-divider" />
@@ -1909,6 +2029,74 @@ function ControlsView() {
                   onClick={() => void invoke("clear_cache_cmd").catch(() => {})}
                 >
                   clear cache
+                </button>
+              </div>
+            </section>
+
+            <section className="d-card">
+              <div className="row-between" style={{ marginBottom: 10 }}>
+                <div>
+                  <div className="d-kicker" style={{ margin: 0 }}>hot update · in-app installer</div>
+                  <div className="d-mono" style={{ marginTop: 3 }}>
+                    Installed: v{CURRENT_APP_VERSION}
+                    {updateInfo ? ` · Latest: v${updateInfo.latestVersion}` : ""}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="d-chip"
+                    disabled={updateBusy}
+                    onClick={() => void checkForUpdates()}
+                  >
+                    {updateBusy ? "checking..." : "check now"}
+                  </button>
+                  <button
+                    type="button"
+                    className="d-chip"
+                    onClick={() =>
+                      void invoke("open_external_url", { url: `${portalOrigin}/download` }).catch(() => {})
+                    }
+                  >
+                    open site
+                  </button>
+                </div>
+              </div>
+
+              {updateMsg && (
+                <div className={`update-status${updateInfo?.available ? " is-new" : ""}`}>
+                  {updateMsg}
+                </div>
+              )}
+
+              {updateInfo?.releaseNotes && (
+                <div className="d-mono" style={{ marginTop: 6, marginBottom: 10 }}>
+                  {updateInfo.releaseNotes}
+                </div>
+              )}
+
+              <div className="update-form">
+                <input
+                  className="d-text-input"
+                  type="email"
+                  value={updateEmail}
+                  onChange={(e) => setUpdateEmail(e.target.value)}
+                  placeholder="Email bound to your token"
+                />
+                <input
+                  className="d-text-input"
+                  type="password"
+                  value={updateToken}
+                  onChange={(e) => setUpdateToken(e.target.value)}
+                  placeholder="Access token (downloads & launches setup directly)"
+                />
+                <button
+                  type="button"
+                  className="d-btn primary"
+                  disabled={updateBusy || updateToken.trim().length < 8}
+                  onClick={() => void installHotUpdate()}
+                >
+                  download &amp; install
                 </button>
               </div>
             </section>

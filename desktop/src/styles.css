@@ -292,15 +292,107 @@ body,
   text-align: center;
   gap: 14px;
 }
+.stage-lyrics.pos-top-left {
+  margin: 0 auto auto 0;
+  align-items: flex-start;
+  text-align: left;
+}
 .stage-lyrics.pos-top {
-  margin-bottom: auto;
+  margin: 0 auto auto auto;
+}
+.stage-lyrics.pos-top-right {
+  margin: 0 0 auto auto;
+  align-items: flex-end;
+  text-align: right;
+}
+.stage-lyrics.pos-left {
+  margin: auto auto auto 0;
+  align-items: flex-start;
+  text-align: left;
 }
 .stage-lyrics.pos-center {
-  margin-top: auto;
-  margin-bottom: auto;
+  margin: auto;
+}
+.stage-lyrics.pos-right {
+  margin: auto 0 auto auto;
+  align-items: flex-end;
+  text-align: right;
+}
+.stage-lyrics.pos-bottom-left {
+  margin: auto auto 0 0;
+  align-items: flex-start;
+  text-align: left;
 }
 .stage-lyrics.pos-bottom {
-  margin-top: auto;
+  margin: auto auto 0 auto;
+}
+.stage-lyrics.pos-bottom-right {
+  margin: auto 0 0 auto;
+  align-items: flex-end;
+  text-align: right;
+}
+
+/* 3x3 position picker + hot update card */
+.pos-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 12px;
+}
+.pos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  gap: 5px;
+}
+.pos-cell {
+  width: 34px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #bcb7c4;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.pos-cell:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.pos-cell.active {
+  background: color-mix(in srgb, var(--c-a, #b06cd9) 28%, rgba(255, 255, 255, 0.08));
+  border-color: var(--c-a, #b06cd9);
+  color: #fff;
+}
+.update-badge {
+  border-color: color-mix(in srgb, var(--c-a, #b06cd9) 70%, transparent);
+  background: color-mix(in srgb, var(--c-a, #b06cd9) 24%, transparent);
+  color: #fff;
+}
+.update-status {
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #dcd7e3;
+}
+.update-status.is-new {
+  border-color: color-mix(in srgb, var(--c-a, #b06cd9) 60%, transparent);
+  background: color-mix(in srgb, var(--c-a, #b06cd9) 14%, transparent);
+  color: #fff;
+}
+.update-form {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr auto;
+  gap: 8px;
+  margin-top: 8px;
+}
+@media (max-width: 680px) {
+  .update-form {
+    grid-template-columns: 1fr;
+  }
 }
 
 .chip {
@@ -1656,23 +1748,25 @@ body,
 .stage-bg-op-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 28px;
-  padding: 0 10px;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
   border-radius: 999px;
-  background: rgba(14, 14, 20, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(14, 14, 20, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 9.5px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #dcd7e3;
+  color: #eae5f2;
+  cursor: pointer;
 }
 .stage-bg-op-pill input[type="range"] {
-  width: 68px;
-  height: 3px;
+  width: 86px;
+  height: 18px;
   accent-color: var(--c-a, #b06cd9);
   cursor: pointer;
+  pointer-events: auto;
 }
 
 /* ---------- Custom dual-colour override row ---------- */
@@ -1888,86 +1982,138 @@ body,
     0 0 34px color-mix(in srgb, var(--lyric-accent, #b06cd9) 62%, transparent);
 }
 
-/* ---------- Convo: Instagram DM / chat-bubble lyrics ---------- */
+/* ---------- Convo: aesthetic spacious Instagram DM lyrics ---------- */
 .stage-lyrics.convo {
-  width: min(640px, 86vw);
-  margin: auto;
+  width: min(760px, 88vw);
+  max-width: 760px;
   justify-content: flex-end;
-  padding-bottom: 16vh;
+  gap: 14px;
+  padding-bottom: 10vh;
+}
+.convo-time-pill {
+  align-self: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 242, 238, 0.56);
+  backdrop-filter: blur(10px);
 }
 .convo-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 18px;
   width: 100%;
 }
 .convo-row {
   display: flex;
-  flex-direction: column;
-  max-width: 78%;
-  transition: opacity 280ms ease, transform 280ms ease;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: 80%;
+  transition: opacity 300ms ease, transform 300ms ease;
 }
 .convo-row.is-them {
   align-self: flex-start;
-  align-items: flex-start;
 }
 .convo-row.is-me {
   align-self: flex-end;
-  align-items: flex-end;
+  flex-direction: row-reverse;
 }
 .convo-row.is-grouped {
-  margin-top: -4px;
+  margin-top: -10px;
 }
-.convo-row[data-age="1"] { opacity: 0.78; }
+.convo-bubble-col {
+  display: flex;
+  flex-direction: column;
+}
+.convo-row.is-me .convo-bubble-col {
+  align-items: flex-end;
+}
+.convo-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: radial-gradient(circle at 30% 30%, #ffffff 0%, var(--lyric-accent, #b06cd9) 48%, #221636 100%);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--lyric-accent, #b06cd9) 45%, transparent);
+  margin-bottom: 2px;
+}
+.convo-avatar.is-ghost {
+  opacity: 0;
+  pointer-events: none;
+}
+.convo-row[data-age="1"] { opacity: 0.8; }
 .convo-row[data-age="2"] { opacity: 0.56; }
 .convo-row[data-age="3"] { opacity: 0.36; }
-.convo-row[data-age="4"] { opacity: 0.22; }
-.convo-row[data-age="5"] { opacity: 0.12; }
+.convo-row[data-age="4"] { opacity: 0.2; }
+.convo-row[data-age="5"] { opacity: 0.1; }
 .convo-bubble {
-  padding: calc(11px * var(--lyric-scale, 1)) calc(18px * var(--lyric-scale, 1));
-  border-radius: 22px;
+  position: relative;
+  padding: calc(13px * var(--lyric-scale, 1)) calc(22px * var(--lyric-scale, 1));
+  border-radius: 26px;
   font-family: var(--fp-family, "Manrope", sans-serif);
-  font-size: calc(clamp(16px, 2.05vw, 24px) * var(--lyric-scale, 1));
-  line-height: 1.28;
+  font-size: calc(clamp(16px, 2.05vw, 25px) * var(--lyric-scale, 1));
+  line-height: 1.32;
   font-weight: 600;
-  letter-spacing: -0.01em;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+  letter-spacing: -0.012em;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
 }
 .convo-row.is-them .convo-bubble {
-  background: rgba(34, 34, 42, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(28, 28, 36, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #f4f2ee;
-  border-bottom-left-radius: 6px;
-  backdrop-filter: blur(14px);
+  border-bottom-left-radius: 8px;
+  backdrop-filter: blur(18px) saturate(1.2);
 }
 .convo-row.is-me .convo-bubble {
-  background: linear-gradient(135deg, #3797f0 0%, color-mix(in srgb, var(--lyric-accent, #b06cd9) 70%, #5b51d8) 100%);
+  background: linear-gradient(135deg, #405de6 0%, #833ab4 45%, color-mix(in srgb, var(--lyric-accent, #e1306c) 72%, #c13584) 100%);
   color: #ffffff;
-  border-bottom-right-radius: 6px;
+  border-bottom-right-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .convo-bubble.now {
   transform: scale(1.03);
   box-shadow:
-    0 14px 34px rgba(0, 0, 0, 0.44),
-    0 0 26px color-mix(in srgb, var(--lyric-accent, #b06cd9) 42%, transparent);
+    0 18px 42px rgba(0, 0, 0, 0.48),
+    0 0 32px color-mix(in srgb, var(--lyric-accent, #b06cd9) 46%, transparent);
+}
+.convo-react {
+  position: absolute;
+  right: -8px;
+  bottom: -11px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  background: rgba(22, 22, 28, 0.96);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  color: #ff5c8a;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
 }
 .convo-words .lw {
   display: inline-block;
-  margin-right: 0.28em;
-  opacity: 0.56;
-  transition: opacity 150ms ease, transform 150ms ease;
+  margin-right: 0.3em;
+  opacity: 0.52;
+  transition: opacity 160ms ease, transform 160ms ease;
 }
 .convo-words .lw.sung {
   opacity: 0.96;
 }
 .convo-words .lw.now {
   opacity: 1;
-  transform: scale(1.06);
-  text-shadow: 0 0 14px rgba(255, 255, 255, 0.45);
+  transform: scale(1.07);
+  text-shadow: 0 0 16px rgba(255, 255, 255, 0.52);
 }
 .convo-seen {
-  margin-top: 3px;
-  margin-right: 6px;
+  margin-top: 5px;
+  margin-right: 8px;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 9.5px;
   letter-spacing: 0.04em;

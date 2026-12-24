@@ -7,7 +7,16 @@ export type LyricStyle =
   | "stack"
   | "convo"
   | "off";
-export type LyricPosition = "top" | "center" | "bottom";
+export type LyricPosition =
+  | "top-left"
+  | "top"
+  | "top-right"
+  | "left"
+  | "center"
+  | "right"
+  | "bottom-left"
+  | "bottom"
+  | "bottom-right";
 export type FontPack = "auto" | "calm" | "poster" | "mono" | "serif" | "round";
 
 export interface AppSettings {

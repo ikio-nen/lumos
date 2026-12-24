@@ -151,7 +151,7 @@ export function Lyrics({
     const start = Math.max(0, index - 2);
     const slice = lines.slice(start, start + 6);
     return (
-      <div className={`stage-lyrics monolith ${fpClass}`} style={customStyle}>
+      <div className={`stage-lyrics monolith ${posClass} ${fpClass}`} style={customStyle}>
         {meta && <div className="chip">{meta}</div>}
         <div className="mono-wall">
           {slice.map((l, off) => {
@@ -301,7 +301,7 @@ export function Lyrics({
     const cardKinds = ["card-light", "card-accent", "card-dark", "card-plain"] as const;
 
     return (
-      <div className={`stage-lyrics stack ${fpClass}`} style={customStyle}>
+      <div className={`stage-lyrics stack ${posClass} ${fpClass}`} style={customStyle}>
         {meta && <div className="chip">{meta}</div>}
         <div key={`k${index}`} className="stack-list line-in">
           {!cur ? (
@@ -341,54 +341,69 @@ export function Lyrics({
     );
   }
 
-  // Convo — Instagram DM / chat-bubble conversation style with alternating left/right bubbles.
+  // Convo — aesthetic Instagram DM conversation style with spacious bubbles, avatar & reactions.
   if (style === "convo") {
     const shown: { l: Line; i: number }[] = [];
     for (let i = index; i >= 0 && shown.length < 6; i--) {
       if (lines[i].text || i === index) shown.unshift({ l: lines[i], i });
     }
     return (
-      <div className={`stage-lyrics convo ${fpClass}`} style={customStyle}>
+      <div className={`stage-lyrics convo ${posClass} ${fpClass}`} style={customStyle}>
         {meta && <div className="chip">{meta}</div>}
+        <div className="convo-time-pill" aria-hidden="true">Now Playing · DM</div>
         <div className="convo-list">
           {index < 0 && lines[0] && (
             <div className="convo-row is-them" data-age={2}>
-              <div className="convo-bubble waiting">
-                <span>{lines.find((l) => l.text)?.text}</span>
+              <span className="convo-avatar" aria-hidden="true" />
+              <div className="convo-bubble-col">
+                <div className="convo-bubble waiting">
+                  <span>{lines.find((l) => l.text)?.text}</span>
+                </div>
               </div>
             </div>
           )}
           {shown.map(({ l, i }, k) => {
             const age = shown.length - 1 - k;
-            // Alternate sides naturally based on lyric index so it reads like a real DM thread.
             const isMe = i % 2 === 1;
             const prevSame = k > 0 && (shown[k - 1].i % 2 === 1) === isMe;
+            const nextSame = k < shown.length - 1 && (shown[k + 1].i % 2 === 1) === isMe;
             return (
               <div
                 key={i}
                 className={`convo-row ${isMe ? "is-me" : "is-them"}${prevSame ? " is-grouped" : ""}${age === 0 ? " line-in" : ""}`}
                 data-age={age}
               >
-                <div className={`convo-bubble${age === 0 ? " now" : ""}`}>
-                  {!l.text ? (
-                    <Dots />
-                  ) : age === 0 && l.words?.length ? (
-                    <span className="convo-words">
-                      {l.words.map((w, j) => (
-                        <span
-                          key={j}
-                          data-text={w.text}
-                          className={j < sung - 1 ? "lw sung" : j === sung - 1 ? "lw now" : "lw"}
-                        >
-                          {w.text}
-                        </span>
-                      ))}
-                    </span>
-                  ) : (
-                    <span>{l.text}</span>
-                  )}
+                {!isMe && (
+                  <span
+                    className={`convo-avatar${nextSame ? " is-ghost" : ""}`}
+                    aria-hidden="true"
+                  />
+                )}
+                <div className="convo-bubble-col">
+                  <div className={`convo-bubble${age === 0 ? " now" : ""}`}>
+                    {!l.text ? (
+                      <Dots />
+                    ) : age === 0 && l.words?.length ? (
+                      <span className="convo-words">
+                        {l.words.map((w, j) => (
+                          <span
+                            key={j}
+                            data-text={w.text}
+                            className={j < sung - 1 ? "lw sung" : j === sung - 1 ? "lw now" : "lw"}
+                          >
+                            {w.text}
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <span>{l.text}</span>
+                    )}
+                    {age === 0 && !isMe && l.text && (
+                      <span className="convo-react" aria-hidden="true">♡</span>
+                    )}
+                  </div>
+                  {age === 0 && isMe && <span className="convo-seen">Seen just now</span>}
                 </div>
-                {age === 0 && isMe && <span className="convo-seen">Seen</span>}
               </div>
             );
           })}
