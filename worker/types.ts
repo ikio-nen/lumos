@@ -1,3 +1,6 @@
+// The Tauri version names the built installer, so everything else derives from it.
+import tauriConf from "../desktop/src-tauri/tauri.conf.json" with { type: "json" };
+
 export interface Env {
   DB: D1Database;
   INSTALLERS?: R2Bucket;
@@ -33,6 +36,8 @@ export interface AppConfig {
   installerUrl: string;
   installerFilename: string;
   installerSha256: string;
+  /** Contents of the installer's .sig file; the desktop updater refuses to run without a valid one. */
+  installerSignature: string;
   installerSizeBytes: number | null;
   releaseNotes: string;
   maintenanceMode: boolean;
@@ -40,11 +45,12 @@ export interface AppConfig {
 }
 
 export const DEFAULT_APP_CONFIG: AppConfig = {
-  latestVersion: "0.2.0",
-  installerKey: "releases/lumos-windows-0.2.0-setup.exe",
+  latestVersion: tauriConf.version,
+  installerKey: `releases/lumos-windows-${tauriConf.version}-setup.exe`,
   installerUrl: "",
-  installerFilename: "Lumos-Windows-0.2.0-Setup.exe",
+  installerFilename: `Lumos-Windows-${tauriConf.version}-Setup.exe`,
   installerSha256: "",
+  installerSignature: "",
   installerSizeBytes: null,
   releaseNotes:
     "Initial Tauri 2 Windows release: SMTC now-playing (Spotify/Chrome/VLC), WASAPI loopback glow pulse, LRCLIB word-by-word lyrics, transparent click-through overlay, local media drag/drop.",

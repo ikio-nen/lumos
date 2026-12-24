@@ -36,11 +36,20 @@ npm run tauri:build       # builds NSIS installer (.exe)
 
 # Bundle the built NSIS installer into dist/_private/releases/ (Option A gated static asset, no R2)
 cd ..
-npm run build
-npm run bundle:installer  # fails if the NSIS .exe is missing so a clean deploy cannot ship without it
+npm run deploy            # build + bundle:installer + wrangler deploy; stops if the NSIS .exe is missing
 ```
 
 Direct HTTP requests to `/_private/*` return `404` via `run_worker_first` in `wrangler.toml`; `/api/dl` serves the installer only after email-bound token + HMAC verification with `Cache-Control: private, no-store`.
+
+## Signing updates
+
+The desktop app installs an in-app update only if it is signed with your key. Until this is set up, in-app updates are refused and users download from the website.
+
+1. Once: run `npx tauri signer generate -w ~/.tauri/lumos.key` in `desktop/`. Keep the private key and its password offline and backed up; never put them in the repo or on Cloudflare.
+2. Once: copy the contents of `~/.tauri/lumos.key.pub` into `desktop/src-tauri/update-key.pub` and commit it. Builds made before this cannot update in-app.
+3. Every release: after `npm run tauri:build`, run `npx tauri signer sign -f ~/.tauri/lumos.key <path to setup.exe>`, then `npm run bundle:installer`, and paste the printed signature into `/admin`.
+
+Per-token custom builds (`releaseKey`) do not match the shared signature, so they update through the website.
 
 ## Secrets & Environment
 

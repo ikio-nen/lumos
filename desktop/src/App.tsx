@@ -1,3 +1,4 @@
+import tauriConf from "../src-tauri/tauri.conf.json";
 import {
   useCallback,
   useEffect,
@@ -52,7 +53,7 @@ const BG_MODE_OPTIONS: { id: StageBgMode; label: string; desc: string }[] = [
   { id: "off", label: "black", desc: "Pure dark" },
 ];
 
-const CURRENT_APP_VERSION = "0.2.0";
+const CURRENT_APP_VERSION = tauriConf.version;
 
 const POSITION_GRID: { id: AppSettings["lyricPosition"]; label: string; glyph: string }[] = [
   { id: "top-left", label: "top left", glyph: "↖" },

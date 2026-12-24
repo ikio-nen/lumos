@@ -1,3 +1,4 @@
+mod external;
 mod settings;
 mod smtc;
 mod wasapi;
@@ -109,8 +110,8 @@ fn http_get_json(url: String) -> Result<String, String> {
     res.into_string().map_err(|e| format!("Read error: {e}"))
 }
 
-/// In-app hot updater: verifies email-bound token against Lumos Worker, streams the signed
-/// NSIS setup exe to %TEMP%, validates size, and launches the installer without opening a browser.
+/// In-app hot updater: verifies email-bound token against Lumos Worker, downloads the
+/// NSIS setup exe, checks its signature against the built-in key, and launches it without a browser.
 #[tauri::command]
 fn download_and_run_update(base_url: String, token: String, email: String) -> Result<String, String> {
     let base = base_url.trim_end_matches('/');
@@ -124,6 +125,7 @@ fn download_and_run_update(base_url: String, token: String, email: String) -> Re
     }
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(90))
+        .redirects(0)
         .build();
     let verify_url = format!("{base}/api/token/verify");
     let body = serde_json::json!({
@@ -150,11 +152,14 @@ fn download_and_run_update(base_url: String, token: String, email: String) -> Re
         .get("downloadUrl")
         .and_then(|v| v.as_str())
         .ok_or_else(|| "Server did not return a download link".to_string())?;
-    let dl_url = if dl_path.starts_with("https://") {
-        dl_path.to_string()
-    } else {
-        format!("{base}{dl_path}")
-    };
+    if !dl_path.starts_with("/api/dl?") {
+        return Err("Server returned an unexpected download link".to_string());
+    }
+    let dl_url = format!("{base}{dl_path}");
+    let signature = parsed
+        .pointer("/release/signature")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
 
     let dl_res = agent
         .get(&dl_url)
@@ -167,32 +172,18 @@ fn download_and_run_update(base_url: String, token: String, email: String) -> Re
     if bytes.len() < 400_000 {
         return Err("Downloaded file was too small to be a valid installer".to_string());
     }
+    external::verify_update(&bytes, signature)?;
     let temp_path = std::env::temp_dir().join("Lumos-Update-Setup.exe");
     std::fs::write(&temp_path, &bytes).map_err(|e| format!("Could not save installer: {e}"))?;
 
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &temp_path.to_string_lossy()])
-            .spawn()
-            .map_err(|e| format!("Could not launch installer: {e}"))?;
-    }
+    external::shell_open(&temp_path.to_string_lossy())
+        .map_err(|e| format!("Could not launch installer: {e}"))?;
     Ok(temp_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
-    if !url.starts_with("https://") && !url.starts_with("http://127.0.0.1") && !url.starts_with("http://localhost") {
-        return Err("Only HTTPS or localhost URLs may be opened".to_string());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &url])
-            .spawn()
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    external::shell_open(external::checked_url(&url)?.as_str())
 }
 
 fn apply_keep_awake(enabled: bool) {

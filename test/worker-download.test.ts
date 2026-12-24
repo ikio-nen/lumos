@@ -11,7 +11,8 @@ registerHooks({
 const { default: worker } = await import("../worker/index.ts");
 
 const SECRET = "test-signing-secret";
-const KEY = "releases/lumos-windows-0.2.0-setup.exe";
+const { DEFAULT_APP_CONFIG } = await import("../worker/types.ts");
+const KEY = DEFAULT_APP_CONFIG.installerKey;
 
 async function download(asset: Response, r2Body?: string) {
   const writes: string[] = [];

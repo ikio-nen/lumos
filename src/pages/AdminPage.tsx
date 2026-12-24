@@ -40,6 +40,7 @@ type AppConfig = {
   installerUrl: string;
   installerFilename: string;
   installerSha256: string;
+  installerSignature: string;
   installerSizeBytes: number | null;
   releaseNotes: string;
   maintenanceMode: boolean;
@@ -418,6 +419,14 @@ export function AdminPage() {
                 className="input mono"
                 value={config.installerSha256}
                 onChange={(e) => setConfig({ ...config, installerSha256: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label>Update signature (.sig contents, required for in-app updates)</label>
+              <input
+                className="input mono"
+                value={config.installerSignature}
+                onChange={(e) => setConfig({ ...config, installerSignature: e.target.value })}
               />
             </div>
             <label className="row" style={{ marginBottom: 14, fontSize: 13.5, cursor: "pointer" }}>

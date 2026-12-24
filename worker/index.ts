@@ -353,6 +353,7 @@ async function handleVerifyToken(req: Request, env: Env): Promise<Response> {
         version: cfg.latestVersion,
         filename: cfg.installerFilename,
         sha256: cfg.installerSha256,
+        signature: cfg.installerSignature,
         sizeBytes: cfg.installerSizeBytes,
         releaseNotes: cfg.releaseNotes,
       },
@@ -743,6 +744,10 @@ async function handleAdminPutConfig(req: Request, env: Env): Promise<Response> {
       typeof body.installerSha256 === "string"
         ? body.installerSha256.trim().toLowerCase().slice(0, 64)
         : current.installerSha256,
+    installerSignature:
+      typeof body.installerSignature === "string" && /^[A-Za-z0-9+/=]{0,2000}$/.test(body.installerSignature.trim())
+        ? body.installerSignature.trim()
+        : current.installerSignature,
     installerSizeBytes:
       body.installerSizeBytes === null
         ? null
