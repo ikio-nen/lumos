@@ -22,24 +22,27 @@ compatibility_date = "2025-04-01"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/auth/*"]
+run_worker_first = ["/api/*", "/auth/*", "/_private/*"]
 
 [vars]
 APP_NAME = "lumos."
 SIGNED_URL_TTL_SECONDS = "300"
 LRCLIB_BASE = "https://lrclib.net"
-SPOTIFY_REDIRECT_URI = "https://your-domain/auth/spotify/callback"
+SPOTIFY_REDIRECT_URI = "https://lumos-windows.falacylabs.workers.dev/auth/spotify/callback"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "lumos-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f6bda5cd-f432-47a7-bd2d-ded7023591e9"
 migrations_dir = "migrations"
 
-[[r2_buckets]]
-binding = "INSTALLERS"
-bucket_name = "lumos-installers"
+# R2 is optional (disabled by default because enabling R2 requires billing on Cloudflare).
+# Instead, set `installerUrl` in /admin (e.g. a GitHub Release asset URL; add GITHUB_TOKEN
+# via `wrangler secret put GITHUB_TOKEN` for private repo release assets).
+# [[r2_buckets]]
+# binding = "INSTALLERS"
+# bucket_name = "lumos-installers"
 
 [[kv_namespaces]]
 binding = "CONFIG"
-id = "00000000000000000000000000000000"
+id = "75182e1d57914f3696664ea783791d62"

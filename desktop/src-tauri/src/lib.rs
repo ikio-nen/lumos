@@ -50,10 +50,22 @@ fn apply_monitor(app: &AppHandle, index: usize) {
             let size = m.size();
             let _ = win.set_fullscreen(false);
             let _ = win.set_position(PhysicalPosition::new(pos.x, pos.y));
-            let _ = win.set_size(PhysicalSize::new(size.width, size.height));
-            let _ = win.set_fullscreen(true);
+            // Stay 1px short of full monitor height so Windows DWM keeps alpha transparency
+            // instead of promoting the borderless window to an opaque fullscreen surface.
+            let h = size.height.saturating_sub(1).max(1);
+            let _ = win.set_size(PhysicalSize::new(size.width, h));
         }
     }
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
+fn smtc_control(action: String) -> Result<(), String> {
+    smtc::control_media(&action)
 }
 
 #[tauri::command]
@@ -206,7 +218,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::new()
         .menu(&menu)
-        .tooltip("Lumos Windows")
+        .tooltip("Lumos Windows (Right-click to Quit)")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "toggle_overlay" => {
                 if let Some(win) = app.get_webview_window("overlay") {
@@ -282,8 +294,12 @@ pub fn run() {
                         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyB);
                     let toggle_click =
                         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyL);
+                    let quit_sc =
+                        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyQ);
 
-                    if shortcut == &toggle_overlay {
+                    if shortcut == &quit_sc {
+                        app.exit(0);
+                    } else if shortcut == &toggle_overlay {
                         if let Some(win) = app.get_webview_window("overlay") {
                             if win.is_visible().unwrap_or(false) {
                                 let _ = win.hide();
@@ -324,18 +340,27 @@ pub fn run() {
             get_cached_lyrics,
             put_cached_lyrics,
             clear_cache_cmd,
+            quit_app,
+            smtc_control,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            if let Some(ov) = handle.get_webview_window("overlay") {
+                let _ = ov.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+                let _ = ov.set_shadow(false);
+                let _ = ov.set_fullscreen(false);
+            }
             apply_click_through(&handle, initial.click_through);
             apply_monitor(&handle, initial.monitor_index);
             let _ = setup_tray(&handle);
 
-            // Register global shortcuts: Ctrl+Shift+B (show/hide), Ctrl+Shift+L (click-through)
+            // Register global shortcuts: Ctrl+Shift+B (show/hide), Ctrl+Shift+L (click-through), Ctrl+Shift+Q (quit)
             let sc_overlay = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyB);
             let sc_click = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyL);
+            let sc_quit = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyQ);
             let _ = handle.global_shortcut().register(sc_overlay);
             let _ = handle.global_shortcut().register(sc_click);
+            let _ = handle.global_shortcut().register(sc_quit);
 
             // Prevent controls window from quitting the app when closed — hide it to tray instead
             if let Some(ctrl) = handle.get_webview_window("controls") {

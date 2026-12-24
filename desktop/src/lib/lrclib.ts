@@ -13,13 +13,14 @@ import {
   type Hit,
   type Line,
 } from "./lrc";
-import { hex, paletteFrom } from "./palette";
+import { edgeColorsFrom, hex, paletteFrom } from "./palette";
 
 export type LyricsResult = {
   lines: Line[];
   kind: "words" | "lines" | "estimated" | "none";
   artUrl: string | null;
   colors: string[] | null;
+  edgeColors?: string[] | null;
   fromCache?: boolean;
 };
 
@@ -30,7 +31,7 @@ function cacheKey(title: string, artist: string): string {
   return `${normTitle(artist)}::${normTitle(title)}`;
 }
 
-async function fetchCoverFromItunes(title: string, artist: string): Promise<string | null> {
+export async function fetchCoverFromItunes(title: string, artist: string): Promise<string | null> {
   try {
     const q = `${title} ${artist}`.trim();
     if (!q) return null;
@@ -52,7 +53,9 @@ async function fetchCoverFromItunes(title: string, artist: string): Promise<stri
   }
 }
 
-export function extractColorsFromImage(src: string): Promise<string[] | null> {
+export function extractColorsFromImage(
+  src: string,
+): Promise<{ colors: string[]; edgeColors: string[] } | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -64,7 +67,11 @@ export function extractColorsFromImage(src: string): Promise<string[] | null> {
         const g = c.getContext("2d", { willReadFrequently: true });
         if (!g) return resolve(null);
         g.drawImage(img, 0, 0, 28, 28);
-        resolve(paletteFrom(g.getImageData(0, 0, 28, 28).data, 4).map(hex));
+        const data = g.getImageData(0, 0, 28, 28).data;
+        resolve({
+          colors: paletteFrom(data, 4).map(hex),
+          edgeColors: edgeColorsFrom(data, 28, 28).map(hex),
+        });
       } catch {
         resolve(null);
       }
@@ -87,9 +94,17 @@ export async function lookupLyricsAndArt(opts: {
     const cached = await invoke<string | null>("get_cached_lyrics", { key });
     if (cached) {
       const parsed = JSON.parse(cached) as LyricsResult;
-      const art = opts.embeddedArt ?? parsed.artUrl;
-      const colors = opts.embeddedArt ? await extractColorsFromImage(opts.embeddedArt) : parsed.colors;
-      return { ...parsed, artUrl: art, colors, fromCache: true };
+      if (parsed.lines?.length > 0) {
+        const art = opts.embeddedArt ?? parsed.artUrl;
+        const extracted = opts.embeddedArt ? await extractColorsFromImage(opts.embeddedArt) : null;
+        return {
+          ...parsed,
+          artUrl: art,
+          colors: extracted?.colors ?? parsed.colors,
+          edgeColors: extracted?.edgeColors ?? parsed.edgeColors ?? null,
+          fromCache: true,
+        };
+      }
     }
   } catch {
     // running outside Tauri or cache miss
@@ -148,10 +163,12 @@ export async function lookupLyricsAndArt(opts: {
   }
 
   const artUrl = opts.embeddedArt ?? (await fetchCoverFromItunes(opts.title, opts.artist));
-  const colors = artUrl ? await extractColorsFromImage(artUrl) : null;
+  const extracted = artUrl ? await extractColorsFromImage(artUrl) : null;
+  const colors = extracted?.colors ?? null;
+  const edgeColors = extracted?.edgeColors ?? null;
 
-  const result: LyricsResult = { lines, kind, artUrl, colors };
-  if (lines.length > 0 || artUrl) {
+  const result: LyricsResult = { lines, kind, artUrl, colors, edgeColors };
+  if (lines.length > 0) {
     try {
       await invoke("put_cached_lyrics", { key, value: JSON.stringify(result) });
     } catch {

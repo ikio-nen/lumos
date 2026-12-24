@@ -33,7 +33,14 @@ cd desktop
 npm install
 npm run tauri:dev
 npm run tauri:build       # builds NSIS installer (.exe)
+
+# Bundle the built NSIS installer into dist/_private/releases/ (Option A gated static asset, no R2)
+cd ..
+npm run build
+npm run bundle:installer  # fails if the NSIS .exe is missing so a clean deploy cannot ship without it
 ```
+
+Direct HTTP requests to `/_private/*` return `404` via `run_worker_first` in `wrangler.toml`; `/api/dl` serves the installer only after email-bound token + HMAC verification with `Cache-Control: private, no-store`.
 
 ## Secrets & Environment
 
@@ -44,8 +51,5 @@ Copy `.env.local.example` → `.env.local` (or `.dev.vars.example` → `.dev.var
 - `SPOTIFY_CLIENT_ID`
 - `SPOTIFY_CLIENT_SECRET`
 
-> **Hold push/deploy until Ikio approves.**
 
-## Licence
-
-MIT License — see [LICENSE](LICENSE). Derived from the MIT-licensed [VedSoni-dev/backlit](https://github.com/VedSoni-dev/backlit) reference only; original licence notice preserved. Not affiliated with Verci, Lumn, or Spotify.
+live site:-https://lumos-windows.falacylabs.workers.dev/download

@@ -18,11 +18,11 @@ function fromHsl(h: number, s: number, l: number): RGB {
   return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
 }
 
-/** Light needs colour: lift a picked colour to a glowing saturation and lightness, keeping its hue. */
+/** Ambient light stays calm: cap saturation at 0.62 and lightness in 0.46-0.58; greys stay warm white. */
 export function toLight(c: RGB): RGB {
   const [h, s, l] = hsl(c);
   if (s < 0.12) return fromHsl(h, 0, Math.max(0.78, l)); // greys become a warm white, not mud
-  return fromHsl(h, Math.max(0.72, Math.min(1, s * 1.25)), Math.min(0.66, Math.max(0.52, l)));
+  return fromHsl(h, Math.min(0.62, Math.max(0.26, s * 0.85)), Math.min(0.58, Math.max(0.46, l)));
 }
 
 export const hex = (c: RGB) => "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
@@ -64,12 +64,43 @@ export function paletteFrom(px: ArrayLike<number>, k = 4): RGB[] {
   return out.length ? out : [[255, 255, 255]];
 }
 
-/** Presets for when there's no art yet, or the person wants a fixed colour. */
+/** Sample an average calm colour for each edge [top, bottom, left, right] of an RGBA buffer. */
+export function edgeColorsFrom(px: ArrayLike<number>, width: number, height: number): [RGB, RGB, RGB, RGB] {
+  const avgRegion = (x0: number, x1: number, y0: number, y1: number): RGB => {
+    let r = 0, g = 0, b = 0, wSum = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y * width + x) * 4;
+        if (i + 3 >= px.length || px[i + 3] < 128) continue;
+        const c: RGB = [px[i], px[i + 1], px[i + 2]];
+        const [, s, l] = hsl(c);
+        const w = 0.25 + s * (1 - Math.abs(l - 0.5) * 1.2);
+        r += c[0] * w;
+        g += c[1] * w;
+        b += c[2] * w;
+        wSum += w;
+      }
+    }
+    if (!wSum) return [200, 207, 220];
+    return toLight([Math.round(r / wSum), Math.round(g / wSum), Math.round(b / wSum)]);
+  };
+
+  const bandY = Math.max(1, Math.round(height * 0.24));
+  const bandX = Math.max(1, Math.round(width * 0.24));
+  return [
+    avgRegion(0, width, 0, bandY),                 // top
+    avgRegion(0, width, height - bandY, height),   // bottom
+    avgRegion(0, bandX, 0, height),                // left
+    avgRegion(width - bandX, width, 0, height),    // right
+  ];
+}
+
+/** Retuned presets (saturation <= 0.62, lightness 0.46-0.58) shared across desktop and web. */
 export const PRESETS: Record<string, string[]> = {
   "from the art": [],
-  magenta: ["#ff2fb3", "#8f3dff", "#ff5a7a"],
-  ocean: ["#2fa8ff", "#19e0c8", "#5b6bff"],
-  ember: ["#ff6a2b", "#ffb12f", "#ff3d5a"],
-  lime: ["#b6ff3b", "#3bffb0", "#e6ff6a"],
-  white: ["#fff4e6", "#ffffff", "#ffe2c4"],
+  velvet: ["#b06cd9", "#c95b7a", "#e8d8f5"],
+  afterglow: ["#f08a5d", "#e3687a", "#fff1e6"],
+  glacier: ["#569ed6", "#4ab8a8", "#dceefa"],
+  emerald: ["#49ba96", "#7bbf7f", "#dff5e8"],
+  silver: ["#d8e0ee", "#b2c2db", "#ffffff"],
 };

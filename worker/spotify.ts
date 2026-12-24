@@ -39,9 +39,33 @@ function isSpotifyConfigured(env: Env): boolean {
   );
 }
 
+function requestOrigin(req: Request): string {
+  const url = new URL(req.url);
+  const fwdHost = (req.headers.get("x-forwarded-host") ?? "").split(",")[0].trim().toLowerCase();
+  const fwdProto = (req.headers.get("x-forwarded-proto") ?? "").split(",")[0].trim().toLowerCase();
+  const allowedHosts = new Set([
+    "lumos.745482.xyz",
+    "lumos-windows.falacylabs.workers.dev",
+    "localhost",
+    "127.0.0.1",
+  ]);
+  if (fwdHost) {
+    const bareHost = fwdHost.split(":")[0];
+    if (allowedHosts.has(bareHost)) {
+      const proto = fwdProto === "http" || fwdProto === "https" ? fwdProto : url.protocol.replace(":", "");
+      return `${proto}://${fwdHost}`;
+    }
+  }
+  return url.origin;
+}
+
 function redirectUri(req: Request, env: Env): string {
+  const origin = requestOrigin(req);
+  const bareHost = new URL(origin).hostname.toLowerCase();
+  if (bareHost === "lumos.745482.xyz" || bareHost === "lumos-windows.falacylabs.workers.dev") {
+    return `${origin}/auth/spotify/callback`;
+  }
   if (env.SPOTIFY_REDIRECT_URI?.trim()) return env.SPOTIFY_REDIRECT_URI.trim();
-  const origin = new URL(req.url).origin;
   return `${origin}/auth/spotify/callback`;
 }
 
@@ -60,7 +84,8 @@ function cookieHeader(
   value: string,
   maxAge = 60 * 60 * 24 * 30,
 ): string {
-  const secure = new URL(req.url).protocol === "https:";
+  const fwdProto = (req.headers.get("x-forwarded-proto") ?? "").split(",")[0].trim().toLowerCase();
+  const secure = fwdProto ? fwdProto === "https" : new URL(req.url).protocol === "https:";
   const attrs = [
     `${name}=${encodeURIComponent(value)}`,
     "Path=/",
@@ -299,15 +324,16 @@ export async function handleSpotifyConnect(req: Request, env: Env, url: URL): Pr
 }
 
 export async function handleSpotifyCallback(req: Request, env: Env, url: URL): Promise<Response> {
+  const origin = requestOrigin(req);
   const errorParam = url.searchParams.get("error");
   if (errorParam) {
-    return Response.redirect(`${url.origin}/listen?spotify_error=${encodeURIComponent(errorParam)}`, 302);
+    return Response.redirect(`${origin}/listen?spotify_error=${encodeURIComponent(errorParam)}`, 302);
   }
 
   const code = url.searchParams.get("code") ?? "";
   const state = url.searchParams.get("state") ?? "";
   if (!code || !state) {
-    return Response.redirect(`${url.origin}/listen?spotify_error=missing_code`, 302);
+    return Response.redirect(`${origin}/listen?spotify_error=missing_code`, 302);
   }
 
   const stored = await env.DB.prepare(
@@ -327,7 +353,7 @@ export async function handleSpotifyCallback(req: Request, env: Env, url: URL): P
     await env.DB.prepare("DELETE FROM spotify_oauth_states WHERE state = ?").bind(state).run();
   }
   if (!stored || stored.expires_at < Date.now() || !stored.token_id) {
-    return Response.redirect(`${url.origin}/listen?spotify_error=invalid_state`, 302);
+    return Response.redirect(`${origin}/listen?spotify_error=invalid_state`, 302);
   }
 
   // Re-verify the inviting token is still active in D1 before storing any Spotify credentials.
@@ -340,12 +366,12 @@ export async function handleSpotifyCallback(req: Request, env: Env, url: URL): P
     !tok.spotify_allowed ||
     (tok.expires_at !== null && tok.expires_at <= Date.now())
   ) {
-    return Response.redirect(`${url.origin}/listen?spotify_error=token_revoked`, 302);
+    return Response.redirect(`${origin}/listen?spotify_error=token_revoked`, 302);
   }
 
   const secret = getMasterSecret(env);
   if (!isSpotifyConfigured(env) || !secret) {
-    return Response.redirect(`${url.origin}/listen?spotify_error=unconfigured`, 302);
+    return Response.redirect(`${origin}/listen?spotify_error=unconfigured`, 302);
   }
 
   const exchanged = await exchangeToken(
@@ -357,10 +383,10 @@ export async function handleSpotifyCallback(req: Request, env: Env, url: URL): P
     }),
   );
   if (!exchanged.ok) {
-    return Response.redirect(`${url.origin}/listen?spotify_error=exchange_failed`, 302);
+    return Response.redirect(`${origin}/listen?spotify_error=exchange_failed`, 302);
   }
   if (!exchanged.refreshToken) {
-    return Response.redirect(`${url.origin}/listen?spotify_error=missing_refresh_token`, 302);
+    return Response.redirect(`${origin}/listen?spotify_error=missing_refresh_token`, 302);
   }
 
   const now = Date.now();
@@ -396,7 +422,7 @@ export async function handleSpotifyCallback(req: Request, env: Env, url: URL): P
 
   const headers = new Headers();
   const target = stored.return_to === "/download" ? "/download" : "/listen";
-  headers.set("location", `${url.origin}${target}?spotify=connected`);
+  headers.set("location", `${origin}${target}?spotify=connected`);
   headers.append("set-cookie", cookieHeader(req, SESSION_COOKIE, stored.session_id));
   return new Response(null, { status: 302, headers });
 }

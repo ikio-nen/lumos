@@ -8,6 +8,9 @@ dist
 local-setup/
 *.tsbuildinfo
 shots/
+reference/
+local-setup/
+public/_private/
 
 # Desktop (Tauri)
 desktop/node_modules

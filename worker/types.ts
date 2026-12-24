@@ -1,6 +1,6 @@
 export interface Env {
   DB: D1Database;
-  INSTALLERS: R2Bucket;
+  INSTALLERS?: R2Bucket;
   CONFIG: KVNamespace;
   ASSETS: Fetcher;
   APP_NAME: string;
@@ -10,6 +10,7 @@ export interface Env {
   ADMIN_SECRET?: string;
   TOKEN_SECRET?: string;
   DOWNLOAD_SIGNING_SECRET?: string;
+  GITHUB_TOKEN?: string;
   SPOTIFY_CLIENT_ID?: string;
   SPOTIFY_CLIENT_SECRET?: string;
   SPOTIFY_REDIRECT_URI?: string;
@@ -29,6 +30,7 @@ export interface BuildConfig {
 export interface AppConfig {
   latestVersion: string;
   installerKey: string;
+  installerUrl: string;
   installerFilename: string;
   installerSha256: string;
   installerSizeBytes: number | null;
@@ -40,6 +42,7 @@ export interface AppConfig {
 export const DEFAULT_APP_CONFIG: AppConfig = {
   latestVersion: "0.1.0",
   installerKey: "releases/lumos-windows-0.1.0-setup.exe",
+  installerUrl: "",
   installerFilename: "Lumos-Windows-0.1.0-Setup.exe",
   installerSha256: "",
   installerSizeBytes: null,

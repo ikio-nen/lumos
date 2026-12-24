@@ -1,0 +1,8 @@
+All bundled fonts in this directory are licensed under the SIL Open Font License 1.1 (OFL-1.1):
+- Manrope (latin variable woff2)
+- Anton (latin woff2)
+- JetBrains Mono (latin variable woff2)
+- Instrument Serif (latin regular + italic woff2)
+- Nunito (latin ExtraBold 800 woff2)
+
+Bundled locally for 100% offline use with zero runtime CDN requests.

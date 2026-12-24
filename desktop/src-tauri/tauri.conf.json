@@ -19,7 +19,7 @@
         "decorations": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
-        "fullscreen": true,
+        "fullscreen": false,
         "resizable": false,
         "focus": false,
         "shadow": false,
@@ -27,18 +27,20 @@
       },
       {
         "label": "controls",
-        "title": "Lumos Controls",
-        "width": 440,
-        "height": 680,
+        "title": "Lumos",
+        "width": 560,
+        "height": 800,
+        "minWidth": 460,
+        "minHeight": 620,
         "resizable": true,
         "decorations": true,
         "transparent": false,
-        "visible": false,
+        "visible": true,
         "center": true
       }
     ],
     "security": {
-      "csp": "default-src 'self' data: blob: https://lrclib.net https://itunes.apple.com https://*.mzstatic.com; img-src 'self' data: blob: https://*.mzstatic.com; style-src 'self' 'unsafe-inline'; media-src 'self' blob: data:; connect-src 'self' https://lrclib.net https://itunes.apple.com"
+      "csp": "default-src 'self' data: blob: https://lrclib.net https://itunes.apple.com https://*.mzstatic.com; font-src 'self' data:; img-src 'self' data: blob: https://*.mzstatic.com; style-src 'self' 'unsafe-inline'; media-src 'self' blob: data:; connect-src 'self' https://lrclib.net https://itunes.apple.com"
     }
   },
   "bundle": {
