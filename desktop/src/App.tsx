@@ -260,7 +260,17 @@ function OverlayView() {
       audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
     });
     const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => {
-      setNp(e.payload);
+      setNp((prev) => {
+        const sameTrack =
+          prev &&
+          prev.title === e.payload.title &&
+          prev.artist === e.payload.artist &&
+          prev.sourceApp === e.payload.sourceApp;
+        return {
+          ...e.payload,
+          thumbnailDataUrl: e.payload.thumbnailDataUrl ?? (sameTrack ? prev.thumbnailDataUrl : null),
+        };
+      });
       if (e.payload.playing && e.payload.title) setLocalOverride(null);
     });
     const unlistenLocal = listen<LocalTrackEvent | null>("local-track", (e) => {
@@ -568,7 +578,17 @@ function ControlsView() {
     void invoke<SmtcStatus>("get_smtc_status").then(setSmtcStatus).catch(() => {});
 
     const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => {
-      setNp(e.payload);
+      setNp((prev) => {
+        const sameTrack =
+          prev &&
+          prev.title === e.payload.title &&
+          prev.artist === e.payload.artist &&
+          prev.sourceApp === e.payload.sourceApp;
+        return {
+          ...e.payload,
+          thumbnailDataUrl: e.payload.thumbnailDataUrl ?? (sameTrack ? prev.thumbnailDataUrl : null),
+        };
+      });
       if (e.payload.playing && e.payload.title) setLocalOverride(null);
     });
     const unlistenLvl = listen<number>("audio-level", (e) => {

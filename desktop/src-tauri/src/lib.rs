@@ -5,7 +5,7 @@ mod wasapi;
 use serde::Serialize;
 use settings::{clear_cache, get_cached, load_settings, put_cached, write_settings, AppSettings};
 use smtc::{spawn_smtc_loop, NowPlayingPayload};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -20,6 +20,19 @@ struct AppState {
     settings: Mutex<AppSettings>,
     now_playing: Arc<Mutex<Option<NowPlayingPayload>>>,
     audio_level: Arc<AtomicU32>,
+    running: Arc<AtomicBool>,
+}
+
+fn clean_shutdown(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.running.store(false, Ordering::Relaxed);
+    }
+    apply_keep_awake(false);
+    // Destroy overlay explicitly so both WebView2 child processes exit immediately.
+    if let Some(ov) = app.get_webview_window("overlay") {
+        let _ = ov.close();
+    }
+    app.exit(0);
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,7 +73,7 @@ fn apply_monitor(app: &AppHandle, index: usize) {
 
 #[tauri::command]
 fn quit_app(app: AppHandle) {
-    app.exit(0);
+    clean_shutdown(&app);
 }
 
 #[tauri::command]
@@ -317,7 +330,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 };
             }
             "open_controls" => toggle_settings_window(app.clone()),
-            "quit" => app.exit(0),
+            "quit" => clean_shutdown(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -343,6 +356,9 @@ pub fn run() {
     let initial = load_settings();
     let now_playing = Arc::new(Mutex::new(None));
     let audio_level = Arc::new(AtomicU32::new(0f32.to_bits()));
+    let running = Arc::new(AtomicBool::new(true));
+    let running_for_setup = running.clone();
+    let running_for_exit = running.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(
@@ -363,7 +379,7 @@ pub fn run() {
                         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyQ);
 
                     if shortcut == &quit_sc {
-                        app.exit(0);
+                        clean_shutdown(app);
                     } else if shortcut == &toggle_overlay {
                         if let Some(win) = app.get_webview_window("overlay") {
                             if win.is_visible().unwrap_or(false) {
@@ -389,6 +405,7 @@ pub fn run() {
             settings: Mutex::new(initial.clone()),
             now_playing: now_playing.clone(),
             audio_level: audio_level.clone(),
+            running: running.clone(),
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
@@ -432,21 +449,26 @@ pub fn run() {
             let _ = handle.global_shortcut().register(sc_click);
             let _ = handle.global_shortcut().register(sc_quit);
 
-            // Prevent controls window from quitting the app when closed — hide it to tray instead
+            // Closing the main Lumos window exits cleanly (no lingering background process in Task Manager).
             if let Some(ctrl) = handle.get_webview_window("controls") {
-                let ctrl_clone = ctrl.clone();
+                let app_handle = handle.clone();
                 ctrl.on_window_event(move |event| {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = ctrl_clone.hide();
+                    if let tauri::WindowEvent::CloseRequested { .. } = event {
+                        clean_shutdown(&app_handle);
                     }
                 });
             }
 
-            spawn_smtc_loop(handle.clone(), now_playing.clone());
-            spawn_wasapi_loop(handle, audio_level.clone());
+            spawn_smtc_loop(handle.clone(), now_playing.clone(), running_for_setup.clone());
+            spawn_wasapi_loop(handle, audio_level.clone(), running_for_setup);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Lumos Windows");
+        .build(tauri::generate_context!())
+        .expect("error while building Lumos Windows")
+        .run(move |_app, event| {
+            if matches!(event, tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }) {
+                running_for_exit.store(false, Ordering::Relaxed);
+                apply_keep_awake(false);
+            }
+        });
 }

@@ -1,39 +1,49 @@
 // WASAPI loopback audio level meter (in-memory RMS only — NO audio is ever saved or sent).
-// Emits normalized `audio-level` (0.0 .. 1.0) at ~25Hz so the edge glow breathes with the music.
+// Stops immediately when `running` becomes false and suppresses redundant IPC emits when silent.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
-pub fn spawn_wasapi_loop(app: AppHandle, shared_level: Arc<AtomicU32>) {
+pub fn spawn_wasapi_loop(app: AppHandle, shared_level: Arc<AtomicU32>, running: Arc<AtomicBool>) {
     thread::spawn(move || {
         #[cfg(target_os = "windows")]
         {
-            loop {
-                if let Err(err) = run_loopback(&app, &shared_level) {
+            while running.load(Ordering::Relaxed) {
+                if let Err(err) = run_loopback(&app, &shared_level, &running) {
                     eprintln!("lumos wasapi loopback retry: {err}");
-                    thread::sleep(Duration::from_secs(2));
+                    for _ in 0..20 {
+                        if !running.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        thread::sleep(Duration::from_millis(100));
+                    }
                 }
             }
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (app, shared_level);
+            let _ = (app, shared_level, running);
         }
     });
 }
 
 #[cfg(target_os = "windows")]
-fn run_loopback(app: &AppHandle, shared_level: &Arc<AtomicU32>) -> Result<(), String> {
+fn run_loopback(
+    app: &AppHandle,
+    shared_level: &Arc<AtomicU32>,
+    running: &Arc<AtomicBool>,
+) -> Result<(), String> {
     use windows::Win32::Media::Audio::{
         eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator,
         MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK,
         WAVEFORMATEX,
     };
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
+        COINIT_MULTITHREADED,
     };
 
     unsafe {
@@ -60,38 +70,38 @@ fn run_loopback(app: &AppHandle, shared_level: &Arc<AtomicU32>) -> Result<(), St
         let is_float = fmt.wFormatTag == 3 || fmt.wFormatTag == 0xFFFE;
 
         // 100ms ring buffer in 100ns units
-        audio_client
-            .Initialize(
-                AUDCLNT_SHAREMODE_SHARED,
-                AUDCLNT_STREAMFLAGS_LOOPBACK,
-                1_000_000,
-                0,
-                pwfx,
-                None,
-            )
-            .map_err(|e| {
-                CoTaskMemFree(Some(pwfx as *const _));
-                format!("Initialize loopback: {e}")
-            })?;
+        let init_res = audio_client.Initialize(
+            AUDCLNT_SHAREMODE_SHARED,
+            AUDCLNT_STREAMFLAGS_LOOPBACK,
+            1_000_000,
+            0,
+            pwfx,
+            None,
+        );
+        // Free mix format immediately after Initialize so no heap allocation leaks on success or error.
+        CoTaskMemFree(Some(pwfx as *const _));
+        init_res.map_err(|e| format!("Initialize loopback: {e}"))?;
 
         let capture: IAudioCaptureClient = audio_client
             .GetService()
-            .map_err(|e| {
-                CoTaskMemFree(Some(pwfx as *const _));
-                format!("GetService IAudioCaptureClient: {e}")
-            })?;
+            .map_err(|e| format!("GetService IAudioCaptureClient: {e}"))?;
 
-        audio_client.Start().map_err(|e| {
-            CoTaskMemFree(Some(pwfx as *const _));
-            format!("Start: {e}")
-        })?;
+        audio_client.Start().map_err(|e| format!("Start: {e}"))?;
 
         let mut floor: f32 = 0.01;
         let mut peak: f32 = 0.15;
         let mut smooth: f32 = 0.0;
+        let mut last_emitted: f32 = -1.0;
+        let mut quiet_ticks: u32 = 0;
 
-        loop {
-            thread::sleep(Duration::from_millis(38));
+        while running.load(Ordering::Relaxed) {
+            // Back off when silent to keep CPU and WebView2 GC near zero.
+            let sleep_ms = if quiet_ticks > 20 { 120 } else { 45 };
+            thread::sleep(Duration::from_millis(sleep_ms));
+            if !running.load(Ordering::Relaxed) {
+                break;
+            }
+
             let mut packet_len = capture.GetNextPacketSize().unwrap_or(0);
             let mut sum_sq: f64 = 0.0;
             let mut samples: usize = 0;
@@ -133,6 +143,12 @@ fn run_loopback(app: &AppHandle, shared_level: &Arc<AtomicU32>) -> Result<(), St
                 0.0
             };
 
+            if rms < 0.002 {
+                quiet_ticks = quiet_ticks.saturating_add(1);
+            } else {
+                quiet_ticks = 0;
+            }
+
             // Self-levelling AGC so both quiet acoustic tracks and loud drops pulse cleanly
             floor = (floor * 0.992 + rms * 0.008).min(rms + 0.005);
             peak = (peak * 0.995).max(rms).max(floor + 0.06);
@@ -140,7 +156,14 @@ fn run_loopback(app: &AppHandle, shared_level: &Arc<AtomicU32>) -> Result<(), St
             smooth += (norm - smooth) * if norm > smooth { 0.55 } else { 0.14 };
 
             shared_level.store(smooth.to_bits(), Ordering::Relaxed);
-            let _ = app.emit("audio-level", smooth);
+            if (smooth - last_emitted).abs() >= 0.015 {
+                last_emitted = smooth;
+                let _ = app.emit("audio-level", smooth);
+            }
         }
+
+        let _ = audio_client.Stop();
+        CoUninitialize();
+        Ok(())
     }
 }

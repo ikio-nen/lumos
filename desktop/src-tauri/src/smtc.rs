@@ -3,6 +3,7 @@
 // Interpolates playback position using LastUpdatedTime for <0.5s lyric sync accuracy.
 
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -151,7 +152,7 @@ mod win {
         let thumb_ref = props.Thumbnail().ok()?;
         let stream = thumb_ref.OpenReadAsync().ok()?.get().ok()?;
         let size = stream.Size().ok()?;
-        if size == 0 || size > 2_000_000 {
+        if size == 0 || size > 512_000 {
             return None;
         }
         let len = size as u32;
@@ -320,32 +321,64 @@ pub fn control_media(action: &str) -> Result<(), String> {
     }
 }
 
-pub fn spawn_smtc_loop(app: AppHandle, latest: Arc<Mutex<Option<NowPlayingPayload>>>) {
+pub fn spawn_smtc_loop(
+    app: AppHandle,
+    latest: Arc<Mutex<Option<NowPlayingPayload>>>,
+    running: Arc<AtomicBool>,
+) {
     thread::spawn(move || {
         #[cfg(target_os = "windows")]
         {
             let mut reader = None;
-            loop {
+            let mut last_emitted_track = String::new();
+            let mut last_emitted_playing = false;
+            while running.load(Ordering::Relaxed) {
                 if reader.is_none() {
                     if let Ok(r) = win::SmtcReader::new() {
                         reader = Some(r);
                     }
                 }
+                let mut sleep_ms = 1200u64;
                 if let Some(ref mut r) = reader {
                     let payload = r.poll();
                     if let Ok(mut guard) = latest.lock() {
                         *guard = payload.clone();
                     }
-                    if let Some(p) = payload {
-                        let _ = app.emit("now-playing", p);
+                    if let Some(mut p) = payload {
+                        let track_key = format!(
+                            "{}|{}|{}",
+                            p.source_app.as_deref().unwrap_or(""),
+                            p.artist,
+                            p.title
+                        );
+                        let is_new_track = track_key != last_emitted_track;
+                        let play_changed = p.playing != last_emitted_playing;
+                        if p.playing {
+                            sleep_ms = 500;
+                        }
+                        // Avoid cloning and IPC-serializing large base64 thumbnails on every poll tick.
+                        if !is_new_track {
+                            p.thumbnail_data_url = None;
+                        }
+                        if is_new_track || play_changed || p.playing {
+                            last_emitted_track = track_key;
+                            last_emitted_playing = p.playing;
+                            let _ = app.emit("now-playing", p);
+                        }
                     }
                 }
-                thread::sleep(Duration::from_millis(500));
+                // Sleep in small slices so shutdown is near-instant.
+                let mut remaining = sleep_ms;
+                while remaining > 0 && running.load(Ordering::Relaxed) {
+                    let step = remaining.min(100);
+                    thread::sleep(Duration::from_millis(step));
+                    remaining -= step;
+                }
             }
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (app, latest);
+            let _ = (app, latest, running);
         }
     });
 }

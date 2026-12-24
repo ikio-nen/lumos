@@ -159,10 +159,15 @@ pub fn get_cached(key: &str) -> Option<String> {
 }
 
 pub fn put_cached(key: String, value: String) -> Result<(), String> {
+    if value.len() > 65_536 {
+        return Ok(());
+    }
     let mut map = load_cache_map();
-    if map.len() > 250 {
+    while map.len() >= 80 {
         if let Some(first) = map.keys().next().cloned() {
             map.remove(&first);
+        } else {
+            break;
         }
     }
     map.insert(key, value);
