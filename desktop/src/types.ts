@@ -19,6 +19,13 @@ export interface AppSettings {
   gameModeLowGpu: boolean;
   reduceMotion: boolean;
   autostart: boolean;
+  keepAwake: boolean;
+  resetSyncOnNextSong: boolean;
+  matchCoverColors: boolean;
+  lyricColorText: string;
+  lyricColorHighlight: string;
+  lyricColorSecondary: string;
+  portalUrl: string;
   syncOffsetMs: number;
   monitorIndex: number;
 }
@@ -42,6 +49,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   gameModeLowGpu: false,
   reduceMotion: false,
   autostart: false,
+  keepAwake: true,
+  resetSyncOnNextSong: true,
+  matchCoverColors: true,
+  lyricColorText: "#ffffff",
+  lyricColorHighlight: "#e8b4ff",
+  lyricColorSecondary: "#b9b4c4",
+  portalUrl: "https://lumos.745482.xyz/listen",
   syncOffsetMs: 0,
   monitorIndex: 0,
 };
@@ -89,6 +103,14 @@ export interface NowPlayingPayload {
   playing: boolean;
   thumbnailDataUrl: string | null;
   updatedAtMs: number;
+}
+
+export interface SmtcStatus {
+  readable: boolean;
+  sessionCount: number;
+  activePlayer: string | null;
+  isPlaying: boolean;
+  error: string | null;
 }
 
 export interface MonitorInfo {

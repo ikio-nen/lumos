@@ -1,4 +1,6 @@
-// LRCLIB word-synced lyrics + iTunes cover fallback + Tauri offline cache.
+// LRCLIB word-synced lyrics + iTunes cover fallback + Tauri native Rust HTTP + offline cache.
+// Fixes Edge/YouTube CORS preflight and messy tab-title matching with multi-strategy fallback
+// and full diagnostic traces for the Player Status Checklist.
 // MIT License — Lumos Windows (derived from VedSoni-dev/backlit)
 import { invoke } from "@tauri-apps/api/core";
 import { load as parseYaml } from "js-yaml";
@@ -14,6 +16,18 @@ import {
   type Line,
 } from "./lrc";
 import { edgeColorsFrom, hex, paletteFrom } from "./palette";
+import { isLikelyChannelName, stripFeat } from "./titleClean";
+
+export type LyricsDiagnostics = {
+  cleanedTitle: string;
+  cleanedArtist: string;
+  queriesTried: string[];
+  hitCount: number;
+  matchedTrack?: string;
+  matchedArtist?: string;
+  transport: "native" | "webview" | "cache";
+  error?: string;
+};
 
 export type LyricsResult = {
   lines: Line[];
@@ -22,31 +36,50 @@ export type LyricsResult = {
   colors: string[] | null;
   edgeColors?: string[] | null;
   fromCache?: boolean;
+  diagnostics?: LyricsDiagnostics;
 };
 
 const LRCLIB = "https://lrclib.net/api";
-const HEADERS = { "Lrclib-Client": "lumos-windows v0.1.0 (https://github.com/VedSoni-dev/backlit)" };
 
 function cacheKey(title: string, artist: string): string {
   return `${normTitle(artist)}::${normTitle(title)}`;
 }
 
+/**
+ * Fetch JSON via native Rust (`ureq`, zero CORS / preflight issues in WebView2),
+ * falling back to WebView2 `fetch()` WITHOUT custom headers (so no CORS OPTIONS preflight).
+ */
+async function httpGetJson<T>(url: string): Promise<{ data: T | null; transport: "native" | "webview"; error?: string }> {
+  try {
+    const raw = await invoke<string>("http_get_json", { url });
+    return { data: JSON.parse(raw) as T, transport: "native" };
+  } catch (nativeErr) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return { data: null, transport: "webview", error: `HTTP ${res.status}` };
+      return { data: (await res.json()) as T, transport: "webview" };
+    } catch (webErr) {
+      const msg = webErr instanceof Error ? webErr.message : String(nativeErr);
+      return { data: null, transport: "webview", error: msg };
+    }
+  }
+}
+
 export async function fetchCoverFromItunes(title: string, artist: string): Promise<string | null> {
   try {
-    const q = `${title} ${artist}`.trim();
+    const q = `${stripFeat(title)} ${isLikelyChannelName(artist) ? "" : artist}`.trim();
     if (!q) return null;
-    const res = await fetch(
-      `https://itunes.apple.com/search?media=music&entity=song&limit=10&term=${encodeURIComponent(q)}`,
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
+    const url = `https://itunes.apple.com/search?media=music&entity=song&limit=10&term=${encodeURIComponent(q)}`;
+    const { data } = await httpGetJson<{
       results?: { trackName: string; artistName: string; artworkUrl100?: string }[];
-    };
-    const t = normTitle(title);
-    const a = normTitle(artist).split(" ")[0] ?? "";
+    }>(url);
+    if (!data?.results?.length) return null;
+    const t = normTitle(stripFeat(title));
+    const a = isLikelyChannelName(artist) ? "" : (normTitle(artist).split(" ")[0] ?? "");
     const hit =
-      data.results?.find((x) => normTitle(x.trackName) === t && (!a || normTitle(x.artistName).includes(a))) ??
-      data.results?.find((x) => normTitle(x.trackName).includes(t) && (!a || normTitle(x.artistName).includes(a)));
+      data.results.find((x) => normTitle(x.trackName) === t && (!a || normTitle(x.artistName).includes(a))) ??
+      data.results.find((x) => normTitle(x.trackName).includes(t) && (!a || normTitle(x.artistName).includes(a))) ??
+      data.results[0];
     return hit?.artworkUrl100 ? hit.artworkUrl100.replace(/\/\d+x\d+bb\./, "/500x500bb.") : null;
   } catch {
     return null;
@@ -81,85 +114,164 @@ export function extractColorsFromImage(
   });
 }
 
+function buildSearchUrls(title: string, artist: string, isBrowser: boolean): { url: string; label: string }[] {
+  const t = stripFeat(title).trim();
+  const a = stripFeat(artist).trim();
+  const cleanArtist = isLikelyChannelName(a) ? "" : a;
+  const urls: { url: string; label: string }[] = [];
+  const seen = new Set<string>();
+  const add = (url: string, label: string) => {
+    if (!seen.has(url)) {
+      seen.add(url);
+      urls.push({ url, label });
+    }
+  };
+
+  if (t && cleanArtist) {
+    const v2 = new URL(`${LRCLIB}/v2/search`);
+    v2.searchParams.set("track_name", t);
+    v2.searchParams.set("artist_name", cleanArtist);
+    add(v2.toString(), `v2 fields: ${t} / ${cleanArtist}`);
+    add(`${LRCLIB}/v2/search?q=${encodeURIComponent(`${t} ${cleanArtist}`)}`, `v2 q: ${t} ${cleanArtist}`);
+
+    const v1 = new URL(`${LRCLIB}/search`);
+    v1.searchParams.set("track_name", t);
+    v1.searchParams.set("artist_name", cleanArtist);
+    add(v1.toString(), `v1 fields: ${t} / ${cleanArtist}`);
+    add(`${LRCLIB}/search?q=${encodeURIComponent(`${t} ${cleanArtist}`)}`, `v1 q: ${t} ${cleanArtist}`);
+  }
+
+  // Title-only fallback (critical for Edge / YouTube tabs where artist is a channel name)
+  if (t) {
+    add(`${LRCLIB}/v2/search?q=${encodeURIComponent(t)}`, `v2 title: ${t}`);
+    add(`${LRCLIB}/search?q=${encodeURIComponent(t)}`, `v1 title: ${t}`);
+  }
+
+  // Swapped artist/title fallback for YouTube titles formatted as "Song - Artist"
+  if (isBrowser && cleanArtist && t) {
+    const v1Swap = new URL(`${LRCLIB}/search`);
+    v1Swap.searchParams.set("track_name", cleanArtist);
+    v1Swap.searchParams.set("artist_name", t);
+    add(v1Swap.toString(), `v1 swapped: ${cleanArtist} / ${t}`);
+    add(`${LRCLIB}/search?q=${encodeURIComponent(cleanArtist)}`, `v1 alt-title: ${cleanArtist}`);
+  }
+
+  return urls;
+}
+
 export async function lookupLyricsAndArt(opts: {
   title: string;
   artist: string;
   duration: number;
   embeddedArt?: string | null;
+  isBrowser?: boolean;
+  bypassCache?: boolean;
 }): Promise<LyricsResult> {
   const key = cacheKey(opts.title, opts.artist);
 
-  // Check offline cache first
-  try {
-    const cached = await invoke<string | null>("get_cached_lyrics", { key });
-    if (cached) {
-      const parsed = JSON.parse(cached) as LyricsResult;
-      if (parsed.lines?.length > 0) {
-        const art = opts.embeddedArt ?? parsed.artUrl;
-        const extracted = opts.embeddedArt ? await extractColorsFromImage(opts.embeddedArt) : null;
-        return {
-          ...parsed,
-          artUrl: art,
-          colors: extracted?.colors ?? parsed.colors,
-          edgeColors: extracted?.edgeColors ?? parsed.edgeColors ?? null,
-          fromCache: true,
-        };
+  if (!opts.bypassCache) {
+    try {
+      const cached = await invoke<string | null>("get_cached_lyrics", { key });
+      if (cached) {
+        const parsed = JSON.parse(cached) as LyricsResult;
+        if (parsed.lines?.length > 0) {
+          const art = opts.embeddedArt ?? parsed.artUrl;
+          const extracted = opts.embeddedArt ? await extractColorsFromImage(opts.embeddedArt) : null;
+          return {
+            ...parsed,
+            artUrl: art,
+            colors: extracted?.colors ?? parsed.colors,
+            edgeColors: extracted?.edgeColors ?? parsed.edgeColors ?? null,
+            fromCache: true,
+            diagnostics: {
+              cleanedTitle: opts.title,
+              cleanedArtist: opts.artist,
+              queriesTried: ["offline cache"],
+              hitCount: 1,
+              matchedTrack: parsed.diagnostics?.matchedTrack ?? opts.title,
+              matchedArtist: parsed.diagnostics?.matchedArtist ?? opts.artist,
+              transport: "cache",
+            },
+          };
+        }
       }
+    } catch {
+      // running outside Tauri or cache miss
     }
-  } catch {
-    // running outside Tauri or cache miss
   }
 
   let lines: Line[] = [];
   let kind: LyricsResult["kind"] = "none";
+  let lastError: string | undefined;
+  let usedTransport: "native" | "webview" = "native";
+  const queriesTried: string[] = [];
+  const allHits: Hit[] = [];
+  const seenHitIds = new Set<number>();
+  let matchedTrack: string | undefined;
+  let matchedArtist: string | undefined;
 
-  try {
-    const q = `${opts.title} ${opts.artist}`.trim();
-    if (q) {
-      const byFieldUrl = new URL(`${LRCLIB}/v2/search`);
-      if (opts.title) byFieldUrl.searchParams.set("track_name", opts.title);
-      if (opts.artist) byFieldUrl.searchParams.set("artist_name", opts.artist);
-
-      let hits = (await fetch(byFieldUrl.toString(), { headers: HEADERS })
-        .then((r) => (r.ok ? r.json() : []))
-        .catch(() => [])) as Hit[];
-
-      if (!hits.some((h) => hitKind(h) === "words" || hitKind(h) === "lines")) {
-        const broad = (await fetch(`${LRCLIB}/v2/search?q=${encodeURIComponent(q)}`, { headers: HEADERS })
-          .then((r) => (r.ok ? r.json() : []))
-          .catch(() => [])) as Hit[];
-        hits = hits.concat(broad);
-      }
-
-      const best = pickHit(hits, { title: opts.title, artist: opts.artist, duration: opts.duration });
-      if (best) {
-        const full = (await fetch(`${LRCLIB}/get/${best.id}`, { headers: HEADERS }).then((r) =>
-          r.ok ? r.json() : null,
-        )) as (Hit & { lyricsfile?: string | null }) | null;
-
-        if (full?.lyricsfile && full.hasWordSync) {
-          try {
-            const lf = fromLyricsfile(parseYaml(full.lyricsfile));
-            if (lf.some((l) => l.words?.length)) {
-              lines = withWords(lf);
-              kind = "words";
-            }
-          } catch {
-            // fall back to LRC
-          }
-        }
-        if (!lines.length && full?.syncedLyrics) {
-          lines = withWords(parseLrc(full.syncedLyrics));
-          kind = "lines";
-        }
-        if (!lines.length && full?.plainLyrics) {
-          lines = withWords(spreadPlain(full.plainLyrics, opts.duration || full.duration || 200));
-          kind = "estimated";
+  const candidates = buildSearchUrls(opts.title, opts.artist, Boolean(opts.isBrowser));
+  for (const cand of candidates) {
+    queriesTried.push(cand.label);
+    const { data, transport, error } = await httpGetJson<Hit[]>(cand.url);
+    usedTransport = transport;
+    if (error && !data) {
+      lastError = error;
+      continue;
+    }
+    if (Array.isArray(data)) {
+      for (const h of data) {
+        if (h && typeof h.id === "number" && !seenHitIds.has(h.id)) {
+          seenHitIds.add(h.id);
+          allHits.push(h);
         }
       }
     }
-  } catch {
-    // offline or API unreachable
+    // Stop early once we have a strong synced hit
+    const strong = pickHit(allHits, {
+      title: stripFeat(opts.title),
+      artist: isLikelyChannelName(opts.artist) ? "" : stripFeat(opts.artist),
+      duration: opts.duration > 5 ? opts.duration : undefined,
+    });
+    if (strong && (hitKind(strong) === "words" || hitKind(strong) === "lines")) {
+      break;
+    }
+  }
+
+  const best = pickHit(allHits, {
+    title: stripFeat(opts.title),
+    artist: isLikelyChannelName(opts.artist) ? "" : stripFeat(opts.artist),
+    duration: opts.duration > 5 ? opts.duration : undefined,
+  });
+
+  if (best) {
+    matchedTrack = best.trackName;
+    matchedArtist = best.artistName;
+    const { data: full, error } = await httpGetJson<Hit & { lyricsfile?: string | null }>(
+      `${LRCLIB}/get/${best.id}`,
+    );
+    if (error && !full) lastError = error;
+    const rec = full ?? best;
+
+    if (full?.lyricsfile && full.hasWordSync) {
+      try {
+        const lf = fromLyricsfile(parseYaml(full.lyricsfile));
+        if (lf.some((l) => l.words?.length)) {
+          lines = withWords(lf);
+          kind = "words";
+        }
+      } catch {
+        // fall back to LRC
+      }
+    }
+    if (!lines.length && rec.syncedLyrics) {
+      lines = withWords(parseLrc(rec.syncedLyrics));
+      kind = "lines";
+    }
+    if (!lines.length && rec.plainLyrics) {
+      lines = withWords(spreadPlain(rec.plainLyrics, opts.duration || rec.duration || 200));
+      kind = "estimated";
+    }
   }
 
   const artUrl = opts.embeddedArt ?? (await fetchCoverFromItunes(opts.title, opts.artist));
@@ -167,7 +279,25 @@ export async function lookupLyricsAndArt(opts: {
   const colors = extracted?.colors ?? null;
   const edgeColors = extracted?.edgeColors ?? null;
 
-  const result: LyricsResult = { lines, kind, artUrl, colors, edgeColors };
+  const result: LyricsResult = {
+    lines,
+    kind,
+    artUrl,
+    colors,
+    edgeColors,
+    diagnostics: {
+      cleanedTitle: opts.title,
+      cleanedArtist: opts.artist,
+      queriesTried,
+      hitCount: allHits.length,
+      matchedTrack,
+      matchedArtist,
+      transport: usedTransport,
+      error: lastError,
+    },
+  };
+
+  // ONLY cache when actual lyrics were found (never poison cache with empty/failed lookups)
   if (lines.length > 0) {
     try {
       await invoke("put_cached_lyrics", { key, value: JSON.stringify(result) });
