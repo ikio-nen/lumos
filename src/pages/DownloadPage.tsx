@@ -224,7 +224,7 @@ export function DownloadPage({ onPalette }: { onPalette: (colors: string[]) => v
         <div className="card">
           <h3>Current build</h3>
           <p className="mono" style={{ marginBottom: 6 }}>
-            {cfg ? `v${cfg.latestVersion} · ${cfg.installerFilename}` : "v0.1.0 · NSIS installer"}
+            {cfg ? `v${cfg.latestVersion} · ${cfg.installerFilename}` : "v0.2.0 · NSIS installer"}
           </p>
           <p>
             Requires Windows 10/11 (x64) with Microsoft Edge WebView2 Runtime. Clean install and

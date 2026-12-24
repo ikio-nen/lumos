@@ -1,6 +1,6 @@
 {
   "name": "lumos-windows",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Lumos Windows — Tauri 2 transparent fullscreen overlay with SMTC detection, WASAPI loopback glow pulse, and LRCLIB word-by-word lyrics. MIT licensed.",

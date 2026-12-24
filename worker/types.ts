@@ -40,10 +40,10 @@ export interface AppConfig {
 }
 
 export const DEFAULT_APP_CONFIG: AppConfig = {
-  latestVersion: "0.1.0",
-  installerKey: "releases/lumos-windows-0.1.0-setup.exe",
+  latestVersion: "0.2.0",
+  installerKey: "releases/lumos-windows-0.2.0-setup.exe",
   installerUrl: "",
-  installerFilename: "Lumos-Windows-0.1.0-Setup.exe",
+  installerFilename: "Lumos-Windows-0.2.0-Setup.exe",
   installerSha256: "",
   installerSizeBytes: null,
   releaseNotes:

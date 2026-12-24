@@ -5,8 +5,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const srcExe = resolve(root, "desktop/src-tauri/target/release/bundle/nsis/Lumos_0.1.0_x64-setup.exe");
-const destExe = resolve(root, "dist/_private/releases/lumos-windows-0.1.0-setup.exe");
+const srcExe = resolve(root, "desktop/src-tauri/target/release/bundle/nsis/Lumos_0.2.0_x64-setup.exe");
+const destExe = resolve(root, "dist/_private/releases/lumos-windows-0.2.0-setup.exe");
 
 if (!existsSync(srcExe)) {
   console.error(
