@@ -14,7 +14,7 @@ import {
 import type { Env, SpotifyConnectionRow, TokenRow } from "./types";
 
 export const SPOTIFY_SCOPES =
-  "user-read-currently-playing user-read-recently-played user-library-read playlist-read-private";
+  "user-read-currently-playing user-read-recently-played";
 export const ACCESS_COOKIE = "lumos_access";
 const SESSION_COOKIE = "lumos_sp_sid";
 const ACCOUNTS_BASE = "https://accounts.spotify.com";
@@ -522,10 +522,50 @@ export async function handleSpotifyNowPlaying(req: Request, env: Env): Promise<R
   const spRes = await fetch(`${API_BASE}/me/player/currently-playing`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  if (spRes.status === 204) {
-    return json({ ok: true, enabled: true, playing: false, track: null, serverAt: Date.now() });
-  }
-  if (!spRes.ok) {
+  if (spRes.status === 204 || !spRes.ok) {
+    // Match Between's behavior: when nothing is actively playing (204) or Spotify rejects
+    // currently-playing, fall back cleanly to the most recently played track instead of failing.
+    const recentRes = await fetch(`${API_BASE}/me/player/recently-played?limit=1`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    if (recentRes.ok) {
+      const recentData = (await recentRes.json()) as {
+        items?: {
+          played_at: string;
+          track: {
+            id: string;
+            name: string;
+            duration_ms: number;
+            artists: { name: string }[];
+            album: { name: string; images: { url: string }[] };
+            external_urls?: { spotify?: string };
+          };
+        }[];
+      };
+      const first = recentData.items?.[0];
+      if (first?.track) {
+        return json({
+          ok: true,
+          enabled: true,
+          playing: false,
+          lastPlayedAt: first.played_at,
+          serverAt: Date.now(),
+          track: {
+            id: first.track.id,
+            title: first.track.name,
+            artist: first.track.artists.map((a) => a.name).join(", "),
+            album: first.track.album.name,
+            duration: first.track.duration_ms / 1000,
+            progress: 0,
+            art: first.track.album.images[0]?.url ?? null,
+            url: first.track.external_urls?.spotify ?? null,
+          },
+        });
+      }
+    }
+    if (spRes.status === 204) {
+      return json({ ok: true, enabled: true, playing: false, track: null, serverAt: Date.now() });
+    }
     return spotifyApiError(spRes);
   }
 
