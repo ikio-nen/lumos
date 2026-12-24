@@ -12,9 +12,12 @@ import {
 } from "./crypto";
 import {
   ACCESS_COOKIE,
+  handleSpotifyAlbums,
   handleSpotifyCallback,
   handleSpotifyConnect,
+  handleSpotifyLikedTracks,
   handleSpotifyNowPlaying,
+  handleSpotifyPlaylists,
   handleSpotifyRecentlyPlayed,
   handleSpotifySettings,
   handleSpotifyStatus,
@@ -811,6 +814,15 @@ export default {
       }
       if (path === "/api/spotify/recently-played" && req.method === "GET") {
         return await handleSpotifyRecentlyPlayed(req, env);
+      }
+      if (path === "/api/spotify/liked-tracks" && req.method === "GET") {
+        return await handleSpotifyLikedTracks(req, env);
+      }
+      if (path === "/api/spotify/albums" && req.method === "GET") {
+        return await handleSpotifyAlbums(req, env);
+      }
+      if (path === "/api/spotify/playlists" && req.method === "GET") {
+        return await handleSpotifyPlaylists(req, env);
       }
       if (path === "/api/spotify/unlink" && (req.method === "POST" || req.method === "DELETE")) {
         return await handleSpotifyUnlink(req, env);

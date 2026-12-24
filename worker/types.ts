@@ -98,6 +98,7 @@ export interface SpotifyConnectionRow {
   scopes: string;
   sync_enabled: number;
   recently_played_enabled: number;
+  library_enabled?: number;
   created_at: number;
   updated_at: number;
 }

@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS spotify_connections (
   scopes TEXT NOT NULL,
   sync_enabled INTEGER NOT NULL DEFAULT 0,
   recently_played_enabled INTEGER NOT NULL DEFAULT 0,
+  library_enabled INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

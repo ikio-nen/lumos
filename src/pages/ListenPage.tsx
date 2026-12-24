@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import {
-  fromLyricsfile,
   guessFromFilename,
   lineAt,
   parseLrc,
@@ -24,11 +23,15 @@ type SpotifyStatus = {
   scopes?: string;
   syncEnabled?: boolean;
   recentlyPlayedEnabled?: boolean;
+  libraryEnabled?: boolean;
   devModeLimit?: number;
 };
 
 type RecentLocal = { name: string; title: string; artist: string; playedAt: number };
-type RecentSpotify = { id: string; title: string; artist: string; album: string; art: string | null; playedAt: string; url: string | null };
+type TrackItem = { id: string; title: string; artist: string; album: string; art: string | null; playedAt?: string; addedAt?: string; url: string | null };
+type AlbumItem = { id: string; name: string; artist: string; totalTracks: number; art: string | null; url: string | null };
+type PlaylistItem = { id: string; name: string; totalTracks: number; art: string | null; url: string | null };
+type LibraryTab = "recent" | "liked" | "albums" | "playlists";
 
 const RECENTS_KEY = "lumos:local-recents";
 const MEDIA_EXT = /\.(mp3|m4a|flac|wav|ogg|oga|opus|mp4|webm)$/i;
@@ -53,20 +56,39 @@ function saveRecent(item: RecentLocal) {
 }
 
 async function fetchLyrics(title: string, artist: string, duration: number): Promise<Line[]> {
+  const cleanTitle = title.replace(/\s*[\(\[]\s*(official|lyrics?|audio|video|hd|4k)[^)\]]*[\)\]]/gi, "").trim();
+  const cleanArtist = artist.replace(/\s*-\s*topic$/i, "").replace(/\s*vevo$/i, "").trim();
+  const queries = [
+    cleanTitle && cleanArtist ? `https://lrclib.net/api/v2/search?q=${encodeURIComponent(`${cleanTitle} ${cleanArtist}`)}` : "",
+    cleanTitle && cleanArtist ? `https://lrclib.net/api/search?q=${encodeURIComponent(`${cleanTitle} ${cleanArtist}`)}` : "",
+    cleanTitle ? `https://lrclib.net/api/v2/search?q=${encodeURIComponent(cleanTitle)}` : "",
+    cleanTitle ? `https://lrclib.net/api/search?q=${encodeURIComponent(cleanTitle)}` : "",
+  ].filter(Boolean);
+
   try {
-    const q = `${title} ${artist}`.trim();
-    if (!q) return [];
-    const res = await fetch(`https://lrclib.net/api/v2/search?q=${encodeURIComponent(q)}`);
-    if (!res.ok) return [];
-    const hits = (await res.json()) as Hit[];
-    const best = pickHit(hits, { title, artist, duration });
+    const allHits: Hit[] = [];
+    const seen = new Set<number>();
+    for (const url of queries) {
+      const res = await fetch(url).catch(() => null);
+      if (!res?.ok) continue;
+      const hits = (await res.json().catch(() => [])) as Hit[];
+      for (const h of hits) {
+        if (h && typeof h.id === "number" && !seen.has(h.id)) {
+          seen.add(h.id);
+          allHits.push(h);
+        }
+      }
+      if (allHits.some((h) => h.syncedLyrics || h.hasSyncedLyrics || h.hasWordSync)) break;
+    }
+
+    const best = pickHit(allHits, { title: cleanTitle, artist: cleanArtist, duration: duration > 5 ? duration : undefined });
     if (!best) return [];
-    const full = (await fetch(`https://lrclib.net/api/get/${best.id}`).then((r) => r.json())) as Hit & {
-      lyricsfile?: string;
-    };
-    if (full.syncedLyrics) return withWords(parseLrc(full.syncedLyrics));
-    if (full.plainLyrics) return withWords(spreadPlain(full.plainLyrics, duration || full.duration || 200));
-    if (full.lyricsfile) return withWords(fromLyricsfile(null));
+    const full = (await fetch(`https://lrclib.net/api/get/${best.id}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)) as Hit | null;
+    const rec = full ?? best;
+    if (rec.syncedLyrics) return withWords(parseLrc(rec.syncedLyrics));
+    if (rec.plainLyrics) return withWords(spreadPlain(rec.plainLyrics, duration || rec.duration || 200));
     return [];
   } catch {
     return [];
@@ -101,9 +123,13 @@ export function ListenPage({
   const [gateToken, setGateToken] = useState("");
   const [gateBusy, setGateBusy] = useState(false);
 
-  // Spotify OAuth state
+  // Spotify OAuth + account library state
   const [sp, setSp] = useState<SpotifyStatus | null>(null);
-  const [spRecent, setSpRecent] = useState<RecentSpotify[]>([]);
+  const [libTab, setLibTab] = useState<LibraryTab>("recent");
+  const [spRecent, setSpRecent] = useState<TrackItem[]>([]);
+  const [spLiked, setSpLiked] = useState<TrackItem[]>([]);
+  const [spAlbums, setSpAlbums] = useState<AlbumItem[]>([]);
+  const [spPlaylists, setSpPlaylists] = useState<PlaylistItem[]>([]);
   const [spError, setSpError] = useState<string | null>(null);
   const [spTrack, setSpTrack] = useState<{ title: string; artist: string; art: string | null; playing: boolean } | null>(null);
 
@@ -115,6 +141,32 @@ export function ListenPage({
       if (data.ok) setSp(data);
     } catch {
       // worker might not be running during pure vite preview
+    }
+  }, []);
+
+  const loadLibrary = useCallback(async (tab: LibraryTab) => {
+    setSpError(null);
+    const endpoint =
+      tab === "recent"
+        ? "/api/spotify/recently-played"
+        : tab === "liked"
+          ? "/api/spotify/liked-tracks"
+          : tab === "albums"
+            ? "/api/spotify/albums"
+            : "/api/spotify/playlists";
+    try {
+      const res = await fetch(endpoint);
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        if (data.error) setSpError(data.error);
+        return;
+      }
+      if (tab === "recent") setSpRecent(data.items ?? []);
+      else if (tab === "liked") setSpLiked(data.items ?? []);
+      else if (tab === "albums") setSpAlbums(data.items ?? []);
+      else setSpPlaylists(data.items ?? []);
+    } catch {
+      setSpError("Could not load Spotify library.");
     }
   }, []);
 
@@ -155,9 +207,23 @@ export function ListenPage({
 
   async function lockSession() {
     await fetch("/api/access/logout", { method: "POST" });
-    setSp((prev) => (prev ? { ...prev, accessGranted: false, connected: false, syncEnabled: false } : null));
+    setSp((prev) =>
+      prev
+        ? {
+            ...prev,
+            accessGranted: false,
+            connected: false,
+            syncEnabled: false,
+            recentlyPlayedEnabled: false,
+            libraryEnabled: false,
+          }
+        : null,
+    );
     setSpTrack(null);
     setSpRecent([]);
+    setSpLiked([]);
+    setSpAlbums([]);
+    setSpPlaylists([]);
     onPlayingChange(false);
   }
 
@@ -223,7 +289,10 @@ export function ListenPage({
     };
   }, [sp?.accessGranted, sp?.connected, sp?.syncEnabled, lines, loadSpotifyStatus, onPalette, onPlayingChange]);
 
-  async function toggleSpotifySetting(key: "syncEnabled" | "recentlyPlayedEnabled", value: boolean) {
+  async function toggleSpotifySetting(
+    key: "syncEnabled" | "recentlyPlayedEnabled" | "libraryEnabled",
+    value: boolean,
+  ) {
     setSpError(null);
     const res = await fetch("/api/spotify/settings", {
       method: "PATCH",
@@ -236,18 +305,41 @@ export function ListenPage({
       return;
     }
     setSp((prev) => (prev ? { ...prev, [key]: value } : prev));
-    if (key === "recentlyPlayedEnabled" && value) {
-      const r = await fetch("/api/spotify/recently-played").then((x) => x.json());
-      if (r.ok && Array.isArray(r.items)) setSpRecent(r.items as RecentSpotify[]);
+    if (key === "recentlyPlayedEnabled") {
+      if (value) void loadLibrary("recent");
+      else setSpRecent([]);
     }
-    if (key === "recentlyPlayedEnabled" && !value) setSpRecent([]);
+    if (key === "libraryEnabled") {
+      if (value) {
+        void loadLibrary("liked");
+        void loadLibrary("albums");
+        void loadLibrary("playlists");
+      } else {
+        setSpLiked([]);
+        setSpAlbums([]);
+        setSpPlaylists([]);
+      }
+    }
   }
 
   async function unlinkSpotify() {
     await fetch("/api/spotify/unlink", { method: "POST" });
-    setSp((prev) => (prev ? { ...prev, connected: false, syncEnabled: false, recentlyPlayedEnabled: false } : null));
+    setSp((prev) =>
+      prev
+        ? {
+            ...prev,
+            connected: false,
+            syncEnabled: false,
+            recentlyPlayedEnabled: false,
+            libraryEnabled: false,
+          }
+        : null,
+    );
     setSpTrack(null);
     setSpRecent([]);
+    setSpLiked([]);
+    setSpAlbums([]);
+    setSpPlaylists([]);
     onPlayingChange(false);
   }
 
@@ -314,7 +406,8 @@ export function ListenPage({
       <h1 className="section-title">listen &amp; preview.</h1>
       <p className="section-sub">
         Play local files (MP3, M4A, FLAC, WAV, OGG, MP4 + <span className="mono">.lrc</span>) free
-        in your browser with zero uploads. Spotify linking requires the token issued to your email.
+        in your browser with zero uploads. Connect Spotify below to access currently playing,
+        recently played, liked songs, albums, and playlists.
       </p>
 
       <div className="grid-2" style={{ marginBottom: 16 }}>
@@ -375,14 +468,21 @@ export function ListenPage({
 
         <div className="card">
           <div className="row" style={{ marginBottom: 6 }}>
-            <h3 style={{ margin: 0 }}>Spotify Connect</h3>
+            <h3 style={{ margin: 0 }}>Connect to Spotify</h3>
             <span className="badge">invite only · max 5</span>
           </div>
-          <p style={{ fontSize: 13, marginBottom: 12 }}>
-            Locked until you enter the access token issued to your email. Scopes:{" "}
-            <span className="mono">currently-playing</span> &amp;{" "}
-            <span className="mono">recently-played</span> only. Encrypted in D1; toggles default off.
-          </p>
+          <div className="notice" style={{ fontSize: 12.5, marginBottom: 12 }}>
+            <strong>Permissions requested on connect:</strong>
+            <ul style={{ margin: "6px 0 0 18px", padding: 0, lineHeight: 1.55 }}>
+              <li>Currently playing song &amp; progress</li>
+              <li>Recently played tracks</li>
+              <li>Liked songs &amp; saved albums</li>
+              <li>Playlists (read-only)</li>
+            </ul>
+            <div style={{ marginTop: 6, color: "var(--dim)" }}>
+              Refresh token is AES-256-GCM encrypted in D1. Every toggle defaults OFF; unlink deletes all tokens immediately.
+            </div>
+          </div>
 
           {spError && (
             <div className="notice err" style={{ marginBottom: 10 }}>
@@ -415,7 +515,7 @@ export function ListenPage({
                 />
               </div>
               <button type="submit" className="btn btn-primary" disabled={gateBusy}>
-                {gateBusy ? "verifying..." : "unlock spotify link"}
+                {gateBusy ? "verifying..." : "unlock connect to spotify"}
               </button>
             </form>
           ) : !sp.connected ? (
@@ -440,7 +540,7 @@ export function ListenPage({
                     }
                   }}
                 >
-                  connect spotify
+                  Connect to Spotify
                 </a>
                 {!sp.configured && <span className="badge warn">env not set</span>}
               </div>
@@ -455,7 +555,7 @@ export function ListenPage({
                 </button>
               </div>
               <div className="toggle">
-                <span>Currently playing sync (default off)</span>
+                <span>Currently playing sync</span>
                 <input
                   type="checkbox"
                   checked={Boolean(sp.syncEnabled)}
@@ -463,11 +563,19 @@ export function ListenPage({
                 />
               </div>
               <div className="toggle">
-                <span>Recently played list (default off)</span>
+                <span>Recently played list</span>
                 <input
                   type="checkbox"
                   checked={Boolean(sp.recentlyPlayedEnabled)}
                   onChange={(e) => void toggleSpotifySetting("recentlyPlayedEnabled", e.target.checked)}
+                />
+              </div>
+              <div className="toggle">
+                <span>Liked songs, albums &amp; playlists</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(sp.libraryEnabled)}
+                  onChange={(e) => void toggleSpotifySetting("libraryEnabled", e.target.checked)}
                 />
               </div>
               {spTrack && (
@@ -476,13 +584,50 @@ export function ListenPage({
                   {spTrack.artist}
                 </div>
               )}
-              {spRecent.length > 0 && (
-                <div style={{ marginTop: 10, fontSize: 12.5, color: "var(--muted)" }}>
-                  {spRecent.slice(0, 4).map((x) => (
-                    <div key={`${x.id}-${x.playedAt}`}>
-                      {x.artist} — {x.title}
-                    </div>
-                  ))}
+
+              {(sp.recentlyPlayedEnabled || sp.libraryEnabled) && (
+                <div style={{ marginTop: 12 }}>
+                  <div className="row" style={{ marginBottom: 8 }}>
+                    {(["recent", "liked", "albums", "playlists"] as LibraryTab[]).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        className={`btn btn-sm${libTab === t ? " btn-primary" : ""}`}
+                        onClick={() => {
+                          setLibTab(t);
+                          void loadLibrary(t);
+                        }}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ maxHeight: 160, overflowY: "auto", fontSize: 12.5, color: "var(--muted)" }}>
+                    {libTab === "recent" &&
+                      spRecent.map((x) => (
+                        <div key={`${x.id}-${x.playedAt}`} style={{ padding: "3px 0" }}>
+                          {x.artist} — {x.title}
+                        </div>
+                      ))}
+                    {libTab === "liked" &&
+                      spLiked.map((x) => (
+                        <div key={x.id} style={{ padding: "3px 0" }}>
+                          {x.artist} — {x.title}
+                        </div>
+                      ))}
+                    {libTab === "albums" &&
+                      spAlbums.map((a) => (
+                        <div key={a.id} style={{ padding: "3px 0" }}>
+                          {a.name} — {a.artist} ({a.totalTracks} tracks)
+                        </div>
+                      ))}
+                    {libTab === "playlists" &&
+                      spPlaylists.map((p) => (
+                        <div key={p.id} style={{ padding: "3px 0" }}>
+                          {p.name} ({p.totalTracks} tracks)
+                        </div>
+                      ))}
+                  </div>
                 </div>
               )}
             </div>

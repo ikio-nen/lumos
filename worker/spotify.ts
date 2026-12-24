@@ -13,7 +13,8 @@ import {
 } from "./crypto";
 import type { Env, SpotifyConnectionRow, TokenRow } from "./types";
 
-export const SPOTIFY_SCOPES = "user-read-currently-playing user-read-recently-played";
+export const SPOTIFY_SCOPES =
+  "user-read-currently-playing user-read-recently-played user-library-read playlist-read-private";
 export const ACCESS_COOKIE = "lumos_access";
 const SESSION_COOKIE = "lumos_sp_sid";
 const ACCOUNTS_BASE = "https://accounts.spotify.com";
@@ -245,7 +246,7 @@ export async function handleSpotifyStatus(req: Request, env: Env): Promise<Respo
   }
 
   const row = await env.DB.prepare(
-    "SELECT session_id, token_id, linked_email, spotify_user_id, display_name, scopes, sync_enabled, recently_played_enabled, updated_at FROM spotify_connections WHERE session_id = ? AND token_id = ? LIMIT 1",
+    "SELECT session_id, token_id, linked_email, spotify_user_id, display_name, scopes, sync_enabled, recently_played_enabled, library_enabled, updated_at FROM spotify_connections WHERE session_id = ? AND token_id = ? LIMIT 1",
   )
     .bind(sid, access.token.id)
     .first<Omit<SpotifyConnectionRow, "refresh_token_enc" | "access_token_enc" | "access_expires_at" | "created_at">>();
@@ -276,6 +277,7 @@ export async function handleSpotifyStatus(req: Request, env: Env): Promise<Respo
     scopes: row.scopes,
     syncEnabled: Boolean(row.sync_enabled),
     recentlyPlayedEnabled: Boolean(row.recently_played_enabled),
+    libraryEnabled: Boolean(row.library_enabled),
     updatedAt: row.updated_at,
     devModeLimit: 5,
   });
@@ -396,8 +398,8 @@ export async function handleSpotifyCallback(req: Request, env: Env, url: URL): P
 
   // Privacy: BOTH toggles default to OFF (0) on fresh connect.
   await env.DB.prepare(
-    `INSERT INTO spotify_connections (session_id, token_id, linked_email, spotify_user_id, display_name, refresh_token_enc, access_token_enc, access_expires_at, scopes, sync_enabled, recently_played_enabled, created_at, updated_at)
-     VALUES (?, ?, ?, NULL, 'Spotify Connected', ?, ?, ?, ?, 0, 0, ?, ?)
+    `INSERT INTO spotify_connections (session_id, token_id, linked_email, spotify_user_id, display_name, refresh_token_enc, access_token_enc, access_expires_at, scopes, sync_enabled, recently_played_enabled, library_enabled, created_at, updated_at)
+     VALUES (?, ?, ?, NULL, 'Spotify Connected', ?, ?, ?, ?, 0, 0, 0, ?, ?)
      ON CONFLICT(session_id) DO UPDATE SET
        token_id = excluded.token_id,
        linked_email = excluded.linked_email,
@@ -434,7 +436,7 @@ export async function handleSpotifySettings(req: Request, env: Env): Promise<Res
   const sid = readCookie(req, SESSION_COOKIE);
   if (!sid) return json({ ok: false, error: "Not connected." }, 401);
 
-  let body: { syncEnabled?: unknown; recentlyPlayedEnabled?: unknown } = {};
+  let body: { syncEnabled?: unknown; recentlyPlayedEnabled?: unknown; libraryEnabled?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -455,17 +457,24 @@ export async function handleSpotifySettings(req: Request, env: Env): Promise<Res
         ? 1
         : 0
       : row.recently_played_enabled;
+  const libraryEnabled =
+    typeof body.libraryEnabled === "boolean"
+      ? body.libraryEnabled
+        ? 1
+        : 0
+      : row.library_enabled ?? 0;
 
   await env.DB.prepare(
-    "UPDATE spotify_connections SET sync_enabled = ?, recently_played_enabled = ?, updated_at = ? WHERE session_id = ?",
+    "UPDATE spotify_connections SET sync_enabled = ?, recently_played_enabled = ?, library_enabled = ?, updated_at = ? WHERE session_id = ?",
   )
-    .bind(syncEnabled, recentEnabled, Date.now(), sid)
+    .bind(syncEnabled, recentEnabled, libraryEnabled, Date.now(), sid)
     .run();
 
   return json({
     ok: true,
     syncEnabled: Boolean(syncEnabled),
     recentlyPlayedEnabled: Boolean(recentEnabled),
+    libraryEnabled: Boolean(libraryEnabled),
   });
 }
 
@@ -588,6 +597,142 @@ export async function handleSpotifyRecentlyPlayed(req: Request, env: Env): Promi
       duration: item.track.duration_ms / 1000,
       art: item.track.album.images[0]?.url ?? null,
       url: item.track.external_urls?.spotify ?? null,
+    })),
+  });
+}
+
+export async function handleSpotifyLikedTracks(req: Request, env: Env): Promise<Response> {
+  const access = await requireActiveAccessToken(req, env);
+  if (!access.ok) return json({ ok: false, error: access.error, code: access.code }, 403);
+  const sid = readCookie(req, SESSION_COOKIE);
+  if (!sid) return json({ ok: false, error: "Not connected." }, 401);
+  const row = await env.DB.prepare(
+    "SELECT * FROM spotify_connections WHERE session_id = ? AND token_id = ? LIMIT 1",
+  )
+    .bind(sid, access.token.id)
+    .first<SpotifyConnectionRow>();
+  if (!row) return json({ ok: false, error: "Not connected." }, 401);
+  if (!row.library_enabled) return json({ ok: true, enabled: false, items: [] });
+
+  const accessToken = await getValidAccessToken(env, row);
+  if (!accessToken) return json({ ok: false, error: "Spotify session expired. Reconnect to continue." }, 401);
+  const spRes = await fetch(`${API_BASE}/me/tracks?limit=20`, {
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  if (!spRes.ok) return json({ ok: false, error: `Spotify API returned ${spRes.status}` }, 502);
+  const data = (await spRes.json()) as {
+    items?: {
+      added_at: string;
+      track: {
+        id: string;
+        name: string;
+        duration_ms: number;
+        artists: { name: string }[];
+        album: { name: string; images: { url: string }[] };
+        external_urls?: { spotify?: string };
+      };
+    }[];
+  };
+  return json({
+    ok: true,
+    enabled: true,
+    items: (data.items ?? []).map((item) => ({
+      addedAt: item.added_at,
+      id: item.track.id,
+      title: item.track.name,
+      artist: item.track.artists.map((a) => a.name).join(", "),
+      album: item.track.album.name,
+      duration: item.track.duration_ms / 1000,
+      art: item.track.album.images[0]?.url ?? null,
+      url: item.track.external_urls?.spotify ?? null,
+    })),
+  });
+}
+
+export async function handleSpotifyAlbums(req: Request, env: Env): Promise<Response> {
+  const access = await requireActiveAccessToken(req, env);
+  if (!access.ok) return json({ ok: false, error: access.error, code: access.code }, 403);
+  const sid = readCookie(req, SESSION_COOKIE);
+  if (!sid) return json({ ok: false, error: "Not connected." }, 401);
+  const row = await env.DB.prepare(
+    "SELECT * FROM spotify_connections WHERE session_id = ? AND token_id = ? LIMIT 1",
+  )
+    .bind(sid, access.token.id)
+    .first<SpotifyConnectionRow>();
+  if (!row) return json({ ok: false, error: "Not connected." }, 401);
+  if (!row.library_enabled) return json({ ok: true, enabled: false, items: [] });
+
+  const accessToken = await getValidAccessToken(env, row);
+  if (!accessToken) return json({ ok: false, error: "Spotify session expired. Reconnect to continue." }, 401);
+  const spRes = await fetch(`${API_BASE}/me/albums?limit=20`, {
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  if (!spRes.ok) return json({ ok: false, error: `Spotify API returned ${spRes.status}` }, 502);
+  const data = (await spRes.json()) as {
+    items?: {
+      added_at: string;
+      album: {
+        id: string;
+        name: string;
+        total_tracks: number;
+        artists: { name: string }[];
+        images: { url: string }[];
+        external_urls?: { spotify?: string };
+      };
+    }[];
+  };
+  return json({
+    ok: true,
+    enabled: true,
+    items: (data.items ?? []).map((item) => ({
+      addedAt: item.added_at,
+      id: item.album.id,
+      name: item.album.name,
+      artist: item.album.artists.map((a) => a.name).join(", "),
+      totalTracks: item.album.total_tracks,
+      art: item.album.images[0]?.url ?? null,
+      url: item.album.external_urls?.spotify ?? null,
+    })),
+  });
+}
+
+export async function handleSpotifyPlaylists(req: Request, env: Env): Promise<Response> {
+  const access = await requireActiveAccessToken(req, env);
+  if (!access.ok) return json({ ok: false, error: access.error, code: access.code }, 403);
+  const sid = readCookie(req, SESSION_COOKIE);
+  if (!sid) return json({ ok: false, error: "Not connected." }, 401);
+  const row = await env.DB.prepare(
+    "SELECT * FROM spotify_connections WHERE session_id = ? AND token_id = ? LIMIT 1",
+  )
+    .bind(sid, access.token.id)
+    .first<SpotifyConnectionRow>();
+  if (!row) return json({ ok: false, error: "Not connected." }, 401);
+  if (!row.library_enabled) return json({ ok: true, enabled: false, items: [] });
+
+  const accessToken = await getValidAccessToken(env, row);
+  if (!accessToken) return json({ ok: false, error: "Spotify session expired. Reconnect to continue." }, 401);
+  const spRes = await fetch(`${API_BASE}/me/playlists?limit=20`, {
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  if (!spRes.ok) return json({ ok: false, error: `Spotify API returned ${spRes.status}` }, 502);
+  const data = (await spRes.json()) as {
+    items?: {
+      id: string;
+      name: string;
+      tracks?: { total?: number };
+      images?: { url: string }[];
+      external_urls?: { spotify?: string };
+    }[];
+  };
+  return json({
+    ok: true,
+    enabled: true,
+    items: (data.items ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      totalTracks: p.tracks?.total ?? 0,
+      art: p.images?.[0]?.url ?? null,
+      url: p.external_urls?.spotify ?? null,
     })),
   });
 }
