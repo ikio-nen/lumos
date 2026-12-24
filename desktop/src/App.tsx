@@ -14,13 +14,15 @@ import { parseBlob } from "music-metadata";
 import { Glow } from "./components/Glow";
 import { Lyrics } from "./components/Lyrics";
 import { ChordsStrip } from "./components/ChordsPanel";
+import { StyleBrowser } from "./components/StyleBrowser";
+import { StatusPanel } from "./components/StatusPanel";
 import { StageEffects, TEXTURE_OPTIONS, type StageTexture } from "./components/StageEffects";
 import { ArtCanvasBackdrop } from "./components/ArtCanvasBackdrop";
 import { parseChordPro, type ParsedChordSheet } from "./lib/chords";
 import { clock, guessFromFilename, lineAt, parseLrc, withWords, wordsAt, type Line } from "./lib/lrc";
 import { PRESETS } from "./lib/palette";
-import { fetchCoverFromItunes, lookupLyricsAndArt } from "./lib/lrclib";
-import { cleanMediaMetadata, friendlyPlayerName } from "./lib/titleClean";
+import { fetchCoverFromItunes, lookupLyricsAndArt, type LyricsDiagnostics } from "./lib/lrclib";
+import { cleanMediaMetadata, friendlyPlayerName, isBrowserPlayer } from "./lib/titleClean";
 import {
   DEFAULT_SETTINGS,
   migrateSettings,
@@ -29,6 +31,7 @@ import {
   type LyricStyle,
   type MonitorInfo,
   type NowPlayingPayload,
+  type SmtcStatus,
 } from "./types";
 
 type LyricColorMode = "tint" | "white" | "gradient" | "cycle" | "prism";
@@ -232,6 +235,10 @@ export default function App() {
 function OverlayView() {
   const rootRef = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [activeTab, setActiveTab] = useState<"styles" | "status" | "glow" | "font" | "system">("styles");
+  const [smtcStatus, setSmtcStatus] = useState<SmtcStatus | null>(null);
+  const [lyricsKind, setLyricsKind] = useState<"words" | "lines" | "estimated" | "none" | "loading">("none");
+  const [lyricsDiag, setLyricsDiag] = useState<LyricsDiagnostics | null>(null);
   const [np, setNp] = useState<NowPlayingPayload | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [artColors, setArtColors] = useState<string[] | null>(null);
@@ -264,12 +271,20 @@ function OverlayView() {
         setArtEdgeColors(null);
       }
     });
+    const unlistenManual = listen<{ lines: Line[]; colors?: string[] | null }>(
+      "manual-lyrics-override",
+      (e) => {
+        setLines(e.payload.lines);
+        if (e.payload.colors?.length) setArtColors(e.payload.colors);
+      },
+    );
 
     return () => {
       void unlistenSettings.then((f) => f());
       void unlistenLevel.then((f) => f());
       void unlistenNp.then((f) => f());
       void unlistenLocal.then((f) => f());
+      void unlistenManual.then((f) => f());
     };
   }, []);
 
@@ -286,6 +301,7 @@ function OverlayView() {
       artist: cleaned.artist,
       duration: np.duration,
       embeddedArt: np.thumbnailDataUrl,
+      isBrowser: isBrowserPlayer(np.sourceApp),
     }).then((res) => {
       if (lastLookupKey.current !== key) return;
       setLines(res.lines);
@@ -335,8 +351,16 @@ function OverlayView() {
       ? `♪ ${activeTitle}${activeArtist ? ` · ${activeArtist}` : ""}`
       : undefined;
 
+  const customLyricVars = !settings.matchCoverColors
+    ? ({
+        "--lyric-text-override": settings.lyricColorText,
+        "--lyric-accent": settings.lyricColorHighlight,
+        "--lyric-secondary-override": settings.lyricColorSecondary,
+      } as CSSProperties)
+    : ({} as CSSProperties);
+
   return (
-    <div ref={rootRef} className="overlay-root">
+    <div ref={rootRef} className={`overlay-root${!settings.matchCoverColors ? " custom-lyric-colors" : ""}`} style={customLyricVars}>
       {!settings.clickThrough && (
         <div className="interactive-hint">
           Click-through OFF · Ctrl+Shift+L to pass clicks through · Esc to hide
@@ -364,7 +388,7 @@ function OverlayView() {
             scale={settings.lyricSize}
             position={settings.lyricPosition}
             meta={meta}
-            accent={glowColors[0]}
+            accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}
           />
         )}
       </div>
@@ -380,6 +404,10 @@ function ControlsView() {
   const idleTimerRef = useRef<number | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [activeTab, setActiveTab] = useState<"styles" | "status" | "glow" | "font" | "system">("styles");
+  const [smtcStatus, setSmtcStatus] = useState<SmtcStatus | null>(null);
+  const [lyricsKind, setLyricsKind] = useState<"words" | "lines" | "estimated" | "none" | "loading">("none");
+  const [lyricsDiag, setLyricsDiag] = useState<LyricsDiagnostics | null>(null);
   const [np, setNp] = useState<NowPlayingPayload | null>(null);
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
   const [audioLvl, setAudioLvl] = useState(0);
@@ -537,6 +565,7 @@ function ControlsView() {
       })
       .catch(() => {});
     void invoke<MonitorInfo[]>("list_monitors").then(setMonitors).catch(() => {});
+    void invoke<SmtcStatus>("get_smtc_status").then(setSmtcStatus).catch(() => {});
 
     const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => {
       setNp(e.payload);
@@ -557,6 +586,35 @@ function ControlsView() {
     };
   }, []);
 
+  const runLyricsLookup = useCallback(
+    (title: string, artist: string, duration: number, embeddedArt: string | null, isBrowser: boolean, bypassCache = false) => {
+      const key = `${artist}|${title}`.toLowerCase();
+      setLyricsKind("loading");
+      void lookupLyricsAndArt({
+        title,
+        artist,
+        duration,
+        embeddedArt,
+        isBrowser,
+        bypassCache,
+      }).then((res) => {
+        if (lastLookupKey.current !== key && !bypassCache) return;
+        setLines(res.lines);
+        setLyricsKind(res.kind);
+        setLyricsDiag(res.diagnostics ?? null);
+        if (res.colors?.length) setArtColors(res.colors);
+        setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
+        if (res.artUrl && /^https?:\/\//i.test(res.artUrl)) {
+          setCleanArtUrl(res.artUrl);
+        }
+        if (bypassCache) {
+          void emit("manual-lyrics-override", { lines: res.lines, colors: res.colors }).catch(() => {});
+        }
+      });
+    },
+    [],
+  );
+
   // Fetch synced lyrics + palette for Stage Mode (pure blackout lyrics screen)
   useEffect(() => {
     if (!np || !np.title || localOverride) return;
@@ -566,27 +624,25 @@ function ControlsView() {
     lastLookupKey.current = key;
     setLines([]);
     setCleanArtUrl(null);
-    void lookupLyricsAndArt({
-      title: cleaned.title,
-      artist: cleaned.artist,
-      duration: np.duration,
-      embeddedArt: np.thumbnailDataUrl,
-    }).then((res) => {
-      if (lastLookupKey.current !== key) return;
-      setLines(res.lines);
-      if (res.colors?.length) setArtColors(res.colors);
-      setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
-      if (res.artUrl && /^https?:\/\//i.test(res.artUrl)) {
-        setCleanArtUrl(res.artUrl);
-      }
-    });
+    if (settings.resetSyncOnNextSong && settings.syncOffsetMs !== 0) {
+      const next = { ...settings, syncOffsetMs: 0 };
+      setSettings(next);
+      void invoke("save_settings", { settings: next }).catch(() => {});
+    }
+    runLyricsLookup(
+      cleaned.title,
+      cleaned.artist,
+      np.duration,
+      np.thumbnailDataUrl,
+      isBrowserPlayer(np.sourceApp),
+    );
     // Spotify's Windows SMTC thumbnail bakes a large logo bar under the cover; fetch clean 500x500 art.
     if (/spotify/i.test(np.sourceApp ?? "")) {
       void fetchCoverFromItunes(cleaned.title, cleaned.artist).then((url) => {
         if (lastLookupKey.current === key && url) setCleanArtUrl(url);
       });
     }
-  }, [np, localOverride]);
+  }, [np, localOverride, runLyricsLookup, settings]);
 
   const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
     np,
@@ -615,6 +671,8 @@ function ControlsView() {
         await invoke("set_always_on_top", { enabled: value }).catch(() => {});
       } else if (key === "autostart") {
         await invoke("set_autostart", { enabled: value }).catch(() => {});
+      } else if (key === "keepAwake") {
+        await invoke("set_keep_awake", { enabled: value }).catch(() => {});
       } else if (key === "monitorIndex") {
         await invoke("move_to_monitor", { index: value }).catch(() => {});
       }
@@ -834,6 +892,12 @@ function ControlsView() {
     "--c-a": glowColors[0] ?? "#b06cd9",
     "--c-b": glowColors[1] ?? "#c95b7a",
     "--c-rim": glowColors[2] ?? "#e8d8f5",
+    ...(!settings.matchCoverColors
+      ? {
+          "--lyric-text-override": settings.lyricColorText,
+          "--lyric-secondary-override": settings.lyricColorSecondary,
+        }
+      : {}),
   } as CSSProperties;
 
   // ---------- F11 FULLSCREEN BLACKOUT LYRICS STAGE MODE ----------
@@ -848,7 +912,7 @@ function ControlsView() {
     return (
       <div
         ref={stageRef}
-        className={`stage-blackout${hudVisible ? " hud-on" : ""} lcm-${lyricColorMode}`}
+        className={`stage-blackout${hudVisible ? " hud-on" : ""} lcm-${lyricColorMode}${!settings.matchCoverColors ? " custom-lyric-colors" : ""}`}
         style={stageStyle}
         onMouseMove={pokeHud}
         onClick={pokeHud}
@@ -1009,7 +1073,7 @@ function ControlsView() {
               fontPack={settings.fontPack}
               scale={Math.max(1.0, settings.lyricSize * 1.15)}
               position={effectiveStyle === "thread" ? "bottom" : "center"}
-              accent={glowColors[0]}
+              accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}
             />
           ) : (
             <div className="stage-empty">
@@ -1286,421 +1350,507 @@ function ControlsView() {
           )}
         </section>
 
-        {/* Mood Preset + Lyric Mode + Font Pack */}
-        <section className="d-card">
-          <div className="d-kicker">01 · glow mood</div>
-          <div className="chip-grid" role="group" aria-label="Glow presets">
-            {PRESET_LIST.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={`d-chip${settings.palette === p.id ? " active" : ""}`}
-                onClick={() => void patchSetting("palette", p.id)}
-              >
-                <span
-                  className="d-orb"
-                  style={{ background: `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})` }}
+        {/* Segmented tab navigation (live Style Browser / Status Checklist / Glow & Colors / Font & Size / System) */}
+        <nav className="desk-tabs" role="tablist" aria-label="Controls sections">
+          {(
+            [
+              ["styles", "styles"],
+              ["status", lyricsKind === "none" && activeTitle ? "status !" : "status"],
+              ["glow", "glow & colors"],
+              ["font", "font & size"],
+              ["system", "system"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              className={`desk-tab${activeTab === id ? " active" : ""}`}
+              onClick={() => setActiveTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {activeTab === "styles" && (
+          <section className="d-card">
+            <div className="d-kicker">live style browser</div>
+            <StyleBrowser
+              options={STYLE_OPTIONS}
+              selected={settings.lyricStyle}
+              fontPack={settings.fontPack}
+              lines={lines}
+              accentA={glowColors[0] ?? "#b06cd9"}
+              accentB={glowColors[1] ?? "#569ed6"}
+              artUrl={activeArt}
+              onSelect={(st) => void patchSetting("lyricStyle", st)}
+            />
+
+            <div className="d-divider" />
+
+            <div className="d-kicker">stage backdrop art (hotkey b)</div>
+            <div className="style-grid" role="group" aria-label="Stage backdrop">
+              {BG_MODE_OPTIONS.map((bm) => (
+                <button
+                  key={bm.id}
+                  type="button"
+                  className={`d-style-card${stageBgMode === bm.id ? " active" : ""}`}
+                  onClick={() => selectBgMode(bm.id)}
+                >
+                  <strong>{bm.label}</strong>
+                  <span>{bm.desc}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="d-divider" />
+
+            <div className="d-kicker">stage texture &amp; atmosphere (f11)</div>
+            <div className="style-grid" role="group" aria-label="Stage texture">
+              {TEXTURE_OPTIONS.map((tx) => (
+                <button
+                  key={tx.id}
+                  type="button"
+                  className={`d-style-card${stageTexture === tx.id ? " active" : ""}`}
+                  onClick={() => selectTexture(tx.id)}
+                >
+                  <strong>{tx.label}</strong>
+                  <span>{tx.desc}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {activeTab === "status" && (
+          <StatusPanel
+            np={np}
+            smtcStatus={smtcStatus}
+            lyricsKind={lyricsKind}
+            diagnostics={lyricsDiag}
+            syncOffsetMs={settings.syncOffsetMs}
+            resetSyncOnNextSong={settings.resetSyncOnNextSong}
+            portalUrl={settings.portalUrl}
+            onPortalUrlChange={(url) => void patchSetting("portalUrl", url)}
+            onNudgeSync={nudgeSync}
+            onResetSync={() => void patchSetting("syncOffsetMs", 0)}
+            onToggleResetOnNext={(v) => void patchSetting("resetSyncOnNextSong", v)}
+            onRecheck={() => {
+              void invoke<SmtcStatus>("get_smtc_status").then(setSmtcStatus).catch(() => {});
+              if (np?.title) {
+                const c = cleanMediaMetadata(np.title, np.artist);
+                runLyricsLookup(c.title, c.artist, np.duration, np.thumbnailDataUrl, isBrowserPlayer(np.sourceApp), true);
+              }
+            }}
+            onManualSearch={(query) => {
+              const parts = query.split(/\s+[-–—]\s+/);
+              const artist = parts.length >= 2 ? parts[0].trim() : "";
+              const title = parts.length >= 2 ? parts.slice(1).join(" - ").trim() : query.trim();
+              runLyricsLookup(title, artist, np?.duration ?? 0, np?.thumbnailDataUrl ?? null, true, true);
+            }}
+            onOpenSpotifyConnect={() => {
+              void invoke("open_external_url", { url: settings.portalUrl }).catch(() => {});
+            }}
+          />
+        )}
+
+        {activeTab === "glow" && (
+          <section className="d-card">
+            <div className="d-kicker">glow mood</div>
+            <div className="chip-grid" role="group" aria-label="Glow presets">
+              {PRESET_LIST.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`d-chip${settings.palette === p.id ? " active" : ""}`}
+                  onClick={() => void patchSetting("palette", p.id)}
+                >
+                  <span
+                    className="d-orb"
+                    style={{ background: `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})` }}
+                  />
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="d-divider" />
+
+            <div className="custom-color-row">
+              <label className="custom-color-toggle">
+                <input
+                  type="checkbox"
+                  checked={customColorsOn}
+                  onChange={(e) => setCustomColorsOn(e.target.checked)}
                 />
-                {p.label}
+                <span>Custom 2-colour rim override</span>
+              </label>
+              {customColorsOn && (
+                <div className="custom-pickers">
+                  <label>
+                    <span>Primary</span>
+                    <input
+                      type="color"
+                      value={customPrimary}
+                      onChange={(e) => setCustomPrimary(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span>Secondary</span>
+                    <input
+                      type="color"
+                      value={customSecondary}
+                      onChange={(e) => setCustomSecondary(e.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            <div className="d-divider" />
+
+            <div className="row-between" style={{ marginBottom: 10 }}>
+              <div className="d-kicker" style={{ margin: 0 }}>
+                match the album cover
+              </div>
+              <button
+                type="button"
+                className="d-chip"
+                onClick={() => {
+                  void patchSetting("matchCoverColors", true);
+                  void patchSetting("lyricColorText", "#ffffff");
+                  void patchSetting("lyricColorHighlight", "#e8b4ff");
+                  void patchSetting("lyricColorSecondary", "#b9b4c4");
+                }}
+              >
+                reset colors
               </button>
-            ))}
-          </div>
-
-          <div className="d-divider" />
-
-          <div className="custom-color-row">
-            <label className="custom-color-toggle">
-              <input
-                type="checkbox"
-                checked={customColorsOn}
-                onChange={(e) => setCustomColorsOn(e.target.checked)}
-              />
-              <span>Custom 2-colour override</span>
-            </label>
-            {customColorsOn && (
-              <div className="custom-pickers">
+            </div>
+            <ToggleRow
+              label="Match album cover colours"
+              sub="Turn off to pick custom lyric colors"
+              checked={settings.matchCoverColors}
+              onChange={(v) => void patchSetting("matchCoverColors", v)}
+            />
+            {!settings.matchCoverColors && (
+              <div className="custom-pickers" style={{ marginTop: 10 }}>
                 <label>
-                  <span>Primary</span>
+                  <span>Lyric text</span>
                   <input
                     type="color"
-                    value={customPrimary}
-                    onChange={(e) => setCustomPrimary(e.target.value)}
+                    value={settings.lyricColorText}
+                    onChange={(e) => void patchSetting("lyricColorText", e.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Highlight</span>
+                  <input
+                    type="color"
+                    value={settings.lyricColorHighlight}
+                    onChange={(e) => void patchSetting("lyricColorHighlight", e.target.value)}
                   />
                 </label>
                 <label>
                   <span>Secondary</span>
                   <input
                     type="color"
-                    value={customSecondary}
-                    onChange={(e) => setCustomSecondary(e.target.value)}
+                    value={settings.lyricColorSecondary}
+                    onChange={(e) => void patchSetting("lyricColorSecondary", e.target.value)}
                   />
                 </label>
               </div>
             )}
-          </div>
 
-          <div className="d-divider" />
+            <div className="d-divider" />
 
-          <div className="d-kicker">02 · lyric style</div>
-          <div className="style-grid" role="group" aria-label="Lyric styles">
-            {STYLE_OPTIONS.map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                className={`d-style-card${settings.lyricStyle === st.id ? " active" : ""}`}
-                onClick={() => void patchSetting("lyricStyle", st.id)}
-              >
-                <strong>{st.label}</strong>
-                <span>{st.desc}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="d-divider" />
-
-          <div className="d-kicker">03 · font pack (offline ofl)</div>
-          <div className="font-grid" role="group" aria-label="Font packs">
-            {FONT_OPTIONS.map((fp) => (
-              <button
-                key={fp.id}
-                type="button"
-                className={`d-font-card fp-${fp.id === "auto" ? "calm" : fp.id}${
-                  settings.fontPack === fp.id ? " active" : ""
-                }`}
-                onClick={() => void patchSetting("fontPack", fp.id)}
-              >
-                <span className="d-font-sample">{fp.sample}</span>
-                <span className="d-font-label">{fp.label}</span>
-              </button>
-            ))}
-          </div>
-          <div className="d-divider" />
-
-          <div className="d-kicker">03b · lyric colour while playing</div>
-          <div className="chip-grid" role="group" aria-label="Lyric colour mode">
-            {COLOR_MODE_OPTIONS.map((cm) => (
-              <button
-                key={cm.id}
-                type="button"
-                className={`d-chip${lyricColorMode === cm.id ? " active" : ""}`}
-                onClick={() => selectColorMode(cm.id)}
-              >
-                {cm.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="d-divider" />
-
-          <div className="d-kicker">03c · stage texture &amp; atmosphere (f11)</div>
-          <div className="style-grid" role="group" aria-label="Stage texture">
-            {TEXTURE_OPTIONS.map((tx) => (
-              <button
-                key={tx.id}
-                type="button"
-                className={`d-style-card${stageTexture === tx.id ? " active" : ""}`}
-                onClick={() => selectTexture(tx.id)}
-              >
-                <strong>{tx.label}</strong>
-                <span>{tx.desc}</span>
-              </button>
-            ))}
-          </div>
-          <div className="d-divider" />
-
-          <div className="d-kicker">03d · stage backdrop art (hotkey b)</div>
-          <div className="style-grid" role="group" aria-label="Stage backdrop">
-            {BG_MODE_OPTIONS.map((bm) => (
-              <button
-                key={bm.id}
-                type="button"
-                className={`d-style-card${stageBgMode === bm.id ? " active" : ""}`}
-                onClick={() => selectBgMode(bm.id)}
-              >
-                <strong>{bm.label}</strong>
-                <span>{bm.desc}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Fine tuning */}
-        <section className="d-card">
-          <div className="d-kicker">04 · fine tuning</div>
-          <div className="d-slider-row">
-            <div className="d-slider-head">
-              <span>Overlay opacity</span>
-              <span className="d-mono">{Math.round(settings.opacity * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              className="d-range"
-              min="0.2"
-              max="1"
-              step="0.05"
-              value={settings.opacity}
-              onChange={(e) => void patchSetting("opacity", Number(e.target.value))}
-            />
-          </div>
-
-          <div className="d-slider-row">
-            <div className="d-slider-head">
-              <span>Edge glow strength</span>
-              <span className="d-mono">{settings.glowSize}</span>
-            </div>
-            <input
-              type="range"
-              className="d-range"
-              min="4"
-              max="18"
-              step="1"
-              value={settings.glowSize}
-              onChange={(e) => void patchSetting("glowSize", Number(e.target.value))}
-            />
-          </div>
-
-          <div className="d-slider-row">
-            <div className="d-slider-head">
-              <span>Lyric scale</span>
-              <span className="d-mono">{Math.round(settings.lyricSize * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              className="d-range"
-              min="0.6"
-              max="1.5"
-              step="0.05"
-              value={settings.lyricSize}
-              onChange={(e) => void patchSetting("lyricSize", Number(e.target.value))}
-            />
-          </div>
-
-          <div className="d-slider-row">
-            <div className="d-slider-head">
-              <span>Lyrics match (sync offset)</span>
-              <div className="sync-match inline" role="group" aria-label="Lyrics timing match">
-                <button
-                  type="button"
-                  className="sync-btn"
-                  onClick={() => nudgeSync(-500)}
-                >
-                  -0.5s
-                </button>
-                <button
-                  type="button"
-                  className={`sync-val${settings.syncOffsetMs !== 0 ? " is-set" : ""}`}
-                  title="Reset to 0.0s"
-                  onClick={() => void patchSetting("syncOffsetMs", 0)}
-                >
-                  {fmtOffset(settings.syncOffsetMs)}
-                </button>
-                <button
-                  type="button"
-                  className="sync-btn"
-                  onClick={() => nudgeSync(500)}
-                >
-                  +0.5s
-                </button>
+            <div className="d-slider-row">
+              <div className="d-slider-head">
+                <span>Overlay opacity</span>
+                <span className="d-mono">{Math.round(settings.opacity * 100)}%</span>
               </div>
-            </div>
-            <input
-              type="range"
-              className="d-range"
-              min="-5000"
-              max="5000"
-              step="50"
-              value={settings.syncOffsetMs}
-              onChange={(e) => void patchSetting("syncOffsetMs", Number(e.target.value))}
-            />
-          </div>
-
-          <div className="d-select-row">
-            <span>Lyric position</span>
-            <select
-              className="d-select"
-              value={settings.lyricPosition}
-              onChange={(e) =>
-                void patchSetting("lyricPosition", e.target.value as AppSettings["lyricPosition"])
-              }
-            >
-              <option value="top">top</option>
-              <option value="center">center</option>
-              <option value="bottom">bottom</option>
-            </select>
-          </div>
-
-          <div className="d-select-row">
-            <span>Monitor</span>
-            <select
-              className="d-select"
-              value={settings.monitorIndex}
-              onChange={(e) => void patchSetting("monitorIndex", Number(e.target.value))}
-            >
-              {monitors.map((m) => (
-                <option key={m.index} value={m.index}>
-                  {m.name} ({m.width}×{m.height}){m.primary ? " ★" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-        </section>
-
-        {/* Local player */}
-        <section className="d-card">
-          <div className="d-kicker">05 · local player (no upload)</div>
-          <label
-            className="d-dropzone"
-            onDragOver={(e: DragEvent) => e.preventDefault()}
-            onDrop={(e: DragEvent) => {
-              e.preventDefault();
-              void handleLocalFiles([...e.dataTransfer.files]);
-            }}
-          >
-            <input
-              type="file"
-              accept="audio/*,video/mp4,.lrc,.cho,.chopro,.crd,.chordpro,.mp3,.m4a,.flac,.wav,.ogg,.opus,.mp4"
-              multiple
-              hidden
-              onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                const f = [...(e.target.files ?? [])];
-                e.target.value = "";
-                if (f.length) void handleLocalFiles(f);
-              }}
-            />
-            {localStatus}
-          </label>
-          <audio
-            ref={audioRef}
-            controls
-            className="d-audio"
-            onPlay={(e) => {
-              if (localMetaRef.current) {
-                const p: LocalTrackEvent = {
-                  ...localMetaRef.current,
-                  position: e.currentTarget.currentTime,
-                  playing: true,
-                };
-                setLocalOverride(p);
-                void emit("local-track", p).catch(() => {});
-              }
-            }}
-            onPause={(e) => {
-              if (localMetaRef.current) {
-                const p: LocalTrackEvent = {
-                  ...localMetaRef.current,
-                  position: e.currentTarget.currentTime,
-                  playing: false,
-                };
-                setLocalOverride(p);
-                void emit("local-track", p).catch(() => {});
-              }
-            }}
-            onSeeked={(e) => {
-              if (localMetaRef.current) {
-                const p: LocalTrackEvent = {
-                  ...localMetaRef.current,
-                  position: e.currentTarget.currentTime,
-                  playing: !e.currentTarget.paused,
-                };
-                setLocalOverride(p);
-                void emit("local-track", p).catch(() => {});
-              }
-            }}
-          />
-        </section>
-
-        {/* Guitar Chords (offline ChordPro diagrams + browser lookup) */}
-        <section className="d-card">
-          <div className="row-between">
-            <div className="d-kicker" style={{ margin: 0 }}>06 · guitar chords</div>
-            <button
-              type="button"
-              className={`d-chip${showChords ? " active" : ""}`}
-              style={{ height: 26 }}
-              onClick={toggleShowChords}
-            >
-              {showChords ? "on (C)" : "off"}
-            </button>
-          </div>
-          {showChords && (
-            <div style={{ marginTop: 12 }}>
-              <ChordsStrip sheet={chordSheet} title={activeTitle} artist={activeArtist} />
-              <textarea
-                className="d-textarea"
-                rows={3}
-                value={chordDraft}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setChordDraft(v);
-                  setChordSheet(v.trim() ? parseChordPro(v) : null);
-                }}
-                placeholder={"Paste ChordPro or chords (e.g. [Am]Today is gonna [F]be the [G]day)"}
+              <input
+                type="range"
+                className="d-range"
+                min="0.2"
+                max="1"
+                step="0.05"
+                value={settings.opacity}
+                onChange={(e) => void patchSetting("opacity", Number(e.target.value))}
               />
             </div>
-          )}
-        </section>
 
-        {/* System & Toggles */}
-        <section className="d-card">
-          <div className="d-kicker">07 · system &amp; hotkeys</div>
-          <ToggleRow
-            label="Guitar chords panel"
-            sub="Hotkey C in F11"
-            checked={showChords}
-            onChange={toggleShowChords}
-          />
-          <ToggleRow
-            label="Click-through overlay"
-            sub="Ctrl+Shift+L"
-            checked={settings.clickThrough}
-            onChange={(v) => void patchSetting("clickThrough", v)}
-          />
-          <ToggleRow
-            label="Always on top"
-            checked={settings.alwaysOnTop}
-            onChange={(v) => void patchSetting("alwaysOnTop", v)}
-          />
-          <ToggleRow
-            label="Rotating edge gradient"
-            sub="Smooth 18s orbit around rim"
-            checked={rotateGlow}
-            onChange={toggleRotateGlow}
-          />
-          <ToggleRow
-            label="Ambient idle glow"
-            sub="Off keeps screen dark"
-            checked={settings.ambientIdle}
-            onChange={(v) => void patchSetting("ambientIdle", v)}
-          />
-          <ToggleRow
-            label="Game mode (low GPU)"
-            checked={settings.gameModeLowGpu}
-            onChange={(v) => void patchSetting("gameModeLowGpu", v)}
-          />
-          <ToggleRow
-            label="Reduce motion"
-            checked={settings.reduceMotion}
-            onChange={(v) => void patchSetting("reduceMotion", v)}
-          />
-          <ToggleRow
-            label="Start with Windows"
-            checked={settings.autostart}
-            onChange={(v) => void patchSetting("autostart", v)}
-          />
+            <div className="d-slider-row">
+              <div className="d-slider-head">
+                <span>Edge glow strength</span>
+                <span className="d-mono">{settings.glowSize}</span>
+              </div>
+              <input
+                type="range"
+                className="d-range"
+                min="4"
+                max="18"
+                step="1"
+                value={settings.glowSize}
+                onChange={(e) => void patchSetting("glowSize", Number(e.target.value))}
+              />
+            </div>
 
-          <div className="d-hotkey-foot">
-            <span className="d-mono">
-              F11 stage · Ctrl+Shift+B overlay · Ctrl+Shift+L click · Ctrl+Shift+Q quit
-            </span>
-            <button
-              type="button"
-              className="d-chip"
-              onClick={() => void invoke("clear_cache_cmd").catch(() => {})}
-            >
-              clear cache
-            </button>
-          </div>
-        </section>
+            <ToggleRow
+              label="Rotating edge gradient"
+              sub="Smooth 18s orbit around rim"
+              checked={rotateGlow}
+              onChange={toggleRotateGlow}
+            />
+          </section>
+        )}
+
+        {activeTab === "font" && (
+          <section className="d-card">
+            <div className="d-kicker">font pack (offline ofl)</div>
+            <div className="font-grid" role="group" aria-label="Font packs">
+              {FONT_OPTIONS.map((fp) => (
+                <button
+                  key={fp.id}
+                  type="button"
+                  className={`d-font-card fp-${fp.id === "auto" ? "calm" : fp.id}${
+                    settings.fontPack === fp.id ? " active" : ""
+                  }`}
+                  onClick={() => void patchSetting("fontPack", fp.id)}
+                >
+                  <span className="d-font-sample">{fp.sample}</span>
+                  <span className="d-font-label">{fp.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="d-divider" />
+
+            <div className="d-slider-row">
+              <div className="d-slider-head">
+                <span>Lyric scale</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span className="d-mono">{Math.round(settings.lyricSize * 100)}%</span>
+                  <button
+                    type="button"
+                    className="d-chip"
+                    style={{ height: 22 }}
+                    onClick={() => void patchSetting("lyricSize", 1.0)}
+                  >
+                    reset
+                  </button>
+                </div>
+              </div>
+              <input
+                type="range"
+                className="d-range"
+                min="0.6"
+                max="1.5"
+                step="0.05"
+                value={settings.lyricSize}
+                onChange={(e) => void patchSetting("lyricSize", Number(e.target.value))}
+              />
+            </div>
+
+            <div className="d-select-row">
+              <span>Lyric position</span>
+              <select
+                className="d-select"
+                value={settings.lyricPosition}
+                onChange={(e) =>
+                  void patchSetting("lyricPosition", e.target.value as AppSettings["lyricPosition"])
+                }
+              >
+                <option value="top">top</option>
+                <option value="center">center</option>
+                <option value="bottom">bottom</option>
+              </select>
+            </div>
+
+            <div className="d-divider" />
+
+            <div className="d-kicker">lyric colour while playing</div>
+            <div className="chip-grid" role="group" aria-label="Lyric colour mode">
+              {COLOR_MODE_OPTIONS.map((cm) => (
+                <button
+                  key={cm.id}
+                  type="button"
+                  className={`d-chip${lyricColorMode === cm.id ? " active" : ""}`}
+                  onClick={() => selectColorMode(cm.id)}
+                >
+                  {cm.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {activeTab === "system" && (
+          <>
+            <section className="d-card">
+              <div className="d-kicker">local player (no upload)</div>
+              <label
+                className="d-dropzone"
+                onDragOver={(e: DragEvent) => e.preventDefault()}
+                onDrop={(e: DragEvent) => {
+                  e.preventDefault();
+                  void handleLocalFiles([...e.dataTransfer.files]);
+                }}
+              >
+                <input
+                  type="file"
+                  accept="audio/*,video/mp4,.lrc,.cho,.chopro,.crd,.chordpro,.mp3,.m4a,.flac,.wav,.ogg,.opus,.mp4"
+                  multiple
+                  hidden
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                    const f = [...(e.target.files ?? [])];
+                    e.target.value = "";
+                    if (f.length) void handleLocalFiles(f);
+                  }}
+                />
+                {localStatus}
+              </label>
+              <audio
+                ref={audioRef}
+                controls
+                className="d-audio"
+                onPlay={(e) => {
+                  if (localMetaRef.current) {
+                    const p: LocalTrackEvent = {
+                      ...localMetaRef.current,
+                      position: e.currentTarget.currentTime,
+                      playing: true,
+                    };
+                    setLocalOverride(p);
+                    void emit("local-track", p).catch(() => {});
+                  }
+                }}
+                onPause={(e) => {
+                  if (localMetaRef.current) {
+                    const p: LocalTrackEvent = {
+                      ...localMetaRef.current,
+                      position: e.currentTarget.currentTime,
+                      playing: false,
+                    };
+                    setLocalOverride(p);
+                    void emit("local-track", p).catch(() => {});
+                  }
+                }}
+                onSeeked={(e) => {
+                  if (localMetaRef.current) {
+                    const p: LocalTrackEvent = {
+                      ...localMetaRef.current,
+                      position: e.currentTarget.currentTime,
+                      playing: !e.currentTarget.paused,
+                    };
+                    setLocalOverride(p);
+                    void emit("local-track", p).catch(() => {});
+                  }
+                }}
+              />
+            </section>
+
+            <section className="d-card">
+              <div className="row-between">
+                <div className="d-kicker" style={{ margin: 0 }}>guitar chords</div>
+                <button
+                  type="button"
+                  className={`d-chip${showChords ? " active" : ""}`}
+                  style={{ height: 26 }}
+                  onClick={toggleShowChords}
+                >
+                  {showChords ? "on (C)" : "off"}
+                </button>
+              </div>
+              {showChords && (
+                <div style={{ marginTop: 12 }}>
+                  <ChordsStrip sheet={chordSheet} title={activeTitle} artist={activeArtist} />
+                  <textarea
+                    className="d-textarea"
+                    rows={3}
+                    value={chordDraft}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setChordDraft(v);
+                      setChordSheet(v.trim() ? parseChordPro(v) : null);
+                    }}
+                    placeholder={"Paste ChordPro or chords (e.g. [Am]Today is gonna [F]be the [G]day)"}
+                  />
+                </div>
+              )}
+            </section>
+
+            <section className="d-card">
+              <div className="d-kicker">screen &amp; system</div>
+              <div className="d-select-row">
+                <span>Monitor</span>
+                <select
+                  className="d-select"
+                  value={settings.monitorIndex}
+                  onChange={(e) => void patchSetting("monitorIndex", Number(e.target.value))}
+                >
+                  {monitors.map((m) => (
+                    <option key={m.index} value={m.index}>
+                      {m.name} ({m.width}×{m.height}){m.primary ? " ★" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <ToggleRow
+                label="Keep screen awake"
+                sub="Prevents Windows sleep while Lumos is open"
+                checked={settings.keepAwake}
+                onChange={(v) => void patchSetting("keepAwake", v)}
+              />
+              <ToggleRow
+                label="Click-through overlay"
+                sub="Ctrl+Shift+L"
+                checked={settings.clickThrough}
+                onChange={(v) => void patchSetting("clickThrough", v)}
+              />
+              <ToggleRow
+                label="Always on top"
+                checked={settings.alwaysOnTop}
+                onChange={(v) => void patchSetting("alwaysOnTop", v)}
+              />
+              <ToggleRow
+                label="Ambient idle glow"
+                sub="Off keeps screen dark"
+                checked={settings.ambientIdle}
+                onChange={(v) => void patchSetting("ambientIdle", v)}
+              />
+              <ToggleRow
+                label="Game mode (low GPU)"
+                checked={settings.gameModeLowGpu}
+                onChange={(v) => void patchSetting("gameModeLowGpu", v)}
+              />
+              <ToggleRow
+                label="Reduce motion"
+                checked={settings.reduceMotion}
+                onChange={(v) => void patchSetting("reduceMotion", v)}
+              />
+              <ToggleRow
+                label="Start with Windows"
+                checked={settings.autostart}
+                onChange={(v) => void patchSetting("autostart", v)}
+              />
+
+              <div className="d-hotkey-foot">
+                <span className="d-mono">
+                  F11 stage · Ctrl+Shift+B overlay · Ctrl+Shift+L click · Ctrl+Shift+Q quit
+                </span>
+                <button
+                  type="button"
+                  className="d-chip"
+                  onClick={() => void invoke("clear_cache_cmd").catch(() => {})}
+                >
+                  clear cache
+                </button>
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </div>
   );
