@@ -176,6 +176,86 @@ mod win {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmtcStatus {
+    pub readable: bool,
+    pub session_count: usize,
+    pub active_player: Option<String>,
+    pub is_playing: bool,
+    pub error: Option<String>,
+}
+
+pub fn probe_status() -> SmtcStatus {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Media::Control::{
+            GlobalSystemMediaTransportControlsSessionManager,
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus,
+        };
+        let manager = match GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+            .and_then(|op| op.get())
+        {
+            Ok(m) => m,
+            Err(e) => {
+                return SmtcStatus {
+                    readable: false,
+                    session_count: 0,
+                    active_player: None,
+                    is_playing: false,
+                    error: Some(e.to_string()),
+                };
+            }
+        };
+        let mut session_count = 0usize;
+        let mut active_player = None;
+        let mut is_playing = false;
+        if let Ok(sessions) = manager.GetSessions() {
+            session_count = sessions.Size().unwrap_or(0) as usize;
+            for i in 0..session_count {
+                if let Ok(s) = sessions.GetAt(i as u32) {
+                    if let Ok(info) = s.GetPlaybackInfo() {
+                        if let Ok(status) = info.PlaybackStatus() {
+                            if status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing {
+                                active_player = s.SourceAppUserModelId().ok().map(|v| v.to_string());
+                                is_playing = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if active_player.is_none() {
+            if let Ok(cur) = manager.GetCurrentSession() {
+                active_player = cur.SourceAppUserModelId().ok().map(|v| v.to_string());
+                is_playing = cur
+                    .GetPlaybackInfo()
+                    .and_then(|i| i.PlaybackStatus())
+                    .map(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+                    .unwrap_or(false);
+            }
+        }
+        SmtcStatus {
+            readable: true,
+            session_count,
+            active_player,
+            is_playing,
+            error: None,
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        SmtcStatus {
+            readable: false,
+            session_count: 0,
+            active_player: None,
+            is_playing: false,
+            error: Some("SMTC is Windows-only".into()),
+        }
+    }
+}
+
 pub fn control_media(action: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {

@@ -69,6 +69,71 @@ fn smtc_control(action: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_smtc_status() -> smtc::SmtcStatus {
+    smtc::probe_status()
+}
+
+/// Native Rust HTTP GET helper strictly allowlisted to LRCLIB and iTunes Search.
+/// Eliminates WebView2 CORS preflight failures when fetching lyrics for Edge/YouTube tabs.
+#[tauri::command]
+fn http_get_json(url: String) -> Result<String, String> {
+    let allowed = url.starts_with("https://lrclib.net/") || url.starts_with("https://itunes.apple.com/");
+    if !allowed {
+        return Err("URL host is not allowlisted".to_string());
+    }
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(7))
+        .build();
+    let res = agent
+        .get(&url)
+        .set("User-Agent", "LumosWindows/0.1.0 (https://github.com/ikio-nen/lumos)")
+        .set("Accept", "application/json")
+        .call()
+        .map_err(|e| format!("HTTP error: {e}"))?;
+    res.into_string().map_err(|e| format!("Read error: {e}"))
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://127.0.0.1") && !url.starts_with("http://localhost") {
+        return Err("Only HTTPS or localhost URLs may be opened".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn apply_keep_awake(enabled: bool) {
+    #[cfg(target_os = "windows")]
+    unsafe {
+        use windows::Win32::System::Power::{
+            SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED,
+        };
+        if enabled {
+            SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+        } else {
+            SetThreadExecutionState(ES_CONTINUOUS);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = enabled;
+}
+
+#[tauri::command]
+fn set_keep_awake(state: State<AppState>, enabled: bool) {
+    apply_keep_awake(enabled);
+    if let Ok(mut guard) = state.settings.lock() {
+        guard.keep_awake = enabled;
+        let _ = write_settings(&guard);
+    };
+}
+
+#[tauri::command]
 fn get_settings(state: State<AppState>) -> AppSettings {
     state.settings.lock().map(|s| s.clone()).unwrap_or_default()
 }
@@ -342,6 +407,10 @@ pub fn run() {
             clear_cache_cmd,
             quit_app,
             smtc_control,
+            get_smtc_status,
+            http_get_json,
+            open_external_url,
+            set_keep_awake,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -352,6 +421,7 @@ pub fn run() {
             }
             apply_click_through(&handle, initial.click_through);
             apply_monitor(&handle, initial.monitor_index);
+            apply_keep_awake(initial.keep_awake);
             let _ = setup_tray(&handle);
 
             // Register global shortcuts: Ctrl+Shift+B (show/hide), Ctrl+Shift+L (click-through), Ctrl+Shift+Q (quit)
