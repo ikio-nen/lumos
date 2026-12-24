@@ -152,8 +152,8 @@ function useSyncedPlayback(
         const p = npRef.current;
         hasTrack = Boolean(p.title);
         isPlaying = p.playing;
-        const delta = isPlaying ? Math.max(0, Math.min(20, (nowMs - p.updatedAtMs) / 1000)) : 0;
-        pos = p.position + delta;
+        const delta = isPlaying ? Math.max(0, Math.min(600, (nowMs - p.updatedAtMs) / 1000)) : 0;
+        pos = p.duration > 0 ? Math.min(p.duration, p.position + delta) : p.position + delta;
       }
 
       let desiredRest = 0;

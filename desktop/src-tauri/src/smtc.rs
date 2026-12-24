@@ -44,6 +44,11 @@ mod win {
         manager: GlobalSystemMediaTransportControlsSessionManager,
         last_thumb_key: String,
         last_thumb_url: Option<String>,
+        last_track_key: String,
+        last_raw_pos: f64,
+        last_raw_upd_ms: i64,
+        last_est_pos: f64,
+        last_emit_ms: i64,
     }
 
     impl SmtcReader {
@@ -56,6 +61,11 @@ mod win {
                 manager,
                 last_thumb_key: String::new(),
                 last_thumb_url: None,
+                last_track_key: String::new(),
+                last_raw_pos: 0.0,
+                last_raw_upd_ms: 0,
+                last_est_pos: 0.0,
+                last_emit_ms: 0,
             })
         }
 
@@ -104,31 +114,83 @@ mod win {
                 .map(|t| (t.Duration as f64) / 10_000_000.0)
                 .unwrap_or(0.0)
                 .max(0.0);
-            let mut position = timeline
+            let track_key = format!("{}|{}|{}", source_app.as_deref().unwrap_or(""), artist, title);
+            let now = now_ms();
+            let raw_pos = timeline
                 .Position()
                 .map(|t| (t.Duration as f64) / 10_000_000.0)
                 .unwrap_or(0.0)
                 .max(0.0);
+            let raw_upd_ms = timeline
+                .LastUpdatedTime()
+                .ok()
+                .map(|last_upd| (last_upd.UniversalTime - 116_444_736_000_000_000i64) / 10_000)
+                .unwrap_or(0);
 
-            if playing {
-                if let Ok(last_upd) = timeline.LastUpdatedTime() {
-                    // WinRT DateTime.UniversalTime = 100ns ticks since 1601-01-01
-                    let unix_100ns = last_upd.UniversalTime - 116_444_736_000_000_000i64;
-                    let upd_ms = unix_100ns / 10_000;
-                    let elapsed = (now_ms() - upd_ms) as f64 / 1000.0;
-                    if elapsed > 0.0 && elapsed < 30.0 {
+            let same_track = track_key == self.last_track_key;
+            let mut position = raw_pos;
+
+            if !same_track {
+                // Fresh track: extrapolate using LastUpdatedTime (up to full song duration, not 30s).
+                if playing && raw_upd_ms > 0 {
+                    let elapsed = (now - raw_upd_ms) as f64 / 1000.0;
+                    let max_ext = if duration > 0.0 { duration } else { 600.0 };
+                    if elapsed > 0.0 && elapsed < max_ext {
                         position += elapsed;
                     }
                 }
+            } else if playing {
+                let dt = ((now - self.last_emit_ms) as f64 / 1000.0).clamp(0.0, 5.0);
+                let fresh_timeline = raw_upd_ms > 0 && raw_upd_ms != self.last_raw_upd_ms;
+                let real_seek = fresh_timeline && (raw_pos - self.last_raw_pos).abs() > 1.5;
+
+                if real_seek {
+                    // Genuine user seek (forward or backward) reported with a new LastUpdatedTime.
+                    let elapsed = (now - raw_upd_ms) as f64 / 1000.0;
+                    let max_ext = if duration > 0.0 { duration } else { 600.0 };
+                    position = raw_pos + if elapsed > 0.0 && elapsed < max_ext { elapsed } else { 0.0 };
+                } else {
+                    // Keep advancing smoothly even when Spotify/Chrome stops updating SMTC
+                    // mid-song (fixes the 30s jump-back-to-start bug).
+                    let from_raw = if raw_upd_ms > 0 {
+                        let elapsed = (now - raw_upd_ms) as f64 / 1000.0;
+                        let max_ext = if duration > 0.0 { duration } else { 600.0 };
+                        if elapsed > 0.0 && elapsed < max_ext {
+                            raw_pos + elapsed
+                        } else {
+                            self.last_est_pos + dt
+                        }
+                    } else {
+                        self.last_est_pos + dt
+                    };
+                    let drift = (from_raw - (self.last_est_pos + dt)).abs();
+                    position = if drift <= 2.5 && from_raw >= self.last_est_pos - 0.5 {
+                        from_raw
+                    } else {
+                        self.last_est_pos + dt
+                    };
+                }
+            } else {
+                // Paused on the same track: hold last known estimate if raw_pos drops to 0.
+                if raw_pos < 0.5 && self.last_est_pos > 2.0 {
+                    position = self.last_est_pos;
+                }
             }
+
             if duration > 0.0 && position > duration {
                 position = duration;
             }
+            self.last_track_key = track_key.clone();
+            if raw_upd_ms > 0 || !same_track {
+                self.last_raw_pos = raw_pos;
+                self.last_raw_upd_ms = raw_upd_ms;
+            }
+            self.last_est_pos = position;
+            self.last_emit_ms = now;
 
             // Extract album cover thumbnail only when track changes
-            let thumb_key = format!("{}|{}|{}", source_app.as_deref().unwrap_or(""), artist, title);
-            if thumb_key != self.last_thumb_key {
-                self.last_thumb_key = thumb_key;
+            if track_key != self.last_thumb_key {
+                self.last_thumb_key = track_key;
                 self.last_thumb_url = read_thumbnail(&props);
             }
 
@@ -141,7 +203,7 @@ mod win {
                 position,
                 playing,
                 thumbnail_data_url: self.last_thumb_url.clone(),
-                updated_at_ms: now_ms(),
+                updated_at_ms: now,
             })
         }
     }
