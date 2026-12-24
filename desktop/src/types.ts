@@ -1,4 +1,12 @@
-export type LyricStyle = "sing" | "thread" | "poster" | "monolith" | "constellation" | "stack" | "off";
+export type LyricStyle =
+  | "sing"
+  | "thread"
+  | "poster"
+  | "monolith"
+  | "constellation"
+  | "stack"
+  | "convo"
+  | "off";
 export type LyricPosition = "top" | "center" | "bottom";
 export type FontPack = "auto" | "calm" | "poster" | "mono" | "serif" | "round";
 
@@ -28,6 +36,7 @@ export interface AppSettings {
   portalUrl: string;
   syncOffsetMs: number;
   monitorIndex: number;
+  stageBgOpacity: number;
 }
 
 export const SETTINGS_VERSION = 2;
@@ -58,6 +67,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   portalUrl: "https://lumos.745482.xyz/listen",
   syncOffsetMs: 0,
   monitorIndex: 0,
+  stageBgOpacity: 0.78,
 };
 
 const PRESET_ALIASES: Record<string, string> = {

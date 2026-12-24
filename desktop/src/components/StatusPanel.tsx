@@ -83,7 +83,7 @@ export function StatusPanel({
               <strong>{hasPlayer ? `${playerName} detected` : "No active media player"}</strong>
               <span>
                 {hasPlayer
-                  ? `${smtcStatus?.sessionCount ?? 1} Windows media session(s)${isBrowser ? " · browser tab title cleaning active" : ""}`
+                  ? `${Math.max(smtcStatus?.sessionCount ?? 0, 1)} Windows media session(s)${isBrowser ? " · browser tab title cleaning active" : ""}`
                   : "Open Spotify, Edge, Chrome, or VLC and start playing."}
               </span>
             </div>

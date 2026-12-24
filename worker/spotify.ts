@@ -28,6 +28,26 @@ function json(data: unknown, status = 200, extraHeaders?: Headers): Response {
   return new Response(JSON.stringify(data), { status, headers });
 }
 
+async function spotifyApiError(res: Response): Promise<Response> {
+  let detail = "";
+  try {
+    const raw = await res.text();
+    try {
+      const parsed = JSON.parse(raw) as { error?: { message?: string } | string };
+      if (typeof parsed.error === "string") detail = parsed.error;
+      else if (parsed.error?.message) detail = parsed.error.message;
+      else detail = raw;
+    } catch {
+      detail = raw;
+    }
+  } catch {
+    detail = "";
+  }
+  const clean = detail.replace(/\s+/g, " ").trim().slice(0, 180);
+  const msg = clean ? `Spotify API returned ${res.status}: ${clean}` : `Spotify API returned ${res.status}`;
+  return json({ ok: false, error: msg }, 502);
+}
+
 function getMasterSecret(env: Env): string {
   return (env.TOKEN_SECRET || env.DOWNLOAD_SIGNING_SECRET || "").trim();
 }
@@ -318,6 +338,7 @@ export async function handleSpotifyConnect(req: Request, env: Env, url: URL): Pr
   authUrl.searchParams.set("scope", SPOTIFY_SCOPES);
   authUrl.searchParams.set("redirect_uri", redirectUri(req, env));
   authUrl.searchParams.set("state", state);
+  authUrl.searchParams.set("show_dialog", "true");
 
   const headers = new Headers();
   headers.set("location", authUrl.toString());
@@ -505,7 +526,7 @@ export async function handleSpotifyNowPlaying(req: Request, env: Env): Promise<R
     return json({ ok: true, enabled: true, playing: false, track: null, serverAt: Date.now() });
   }
   if (!spRes.ok) {
-    return json({ ok: false, error: `Spotify API returned ${spRes.status}` }, 502);
+    return spotifyApiError(spRes);
   }
 
   const data = (await spRes.json()) as {
@@ -568,7 +589,7 @@ export async function handleSpotifyRecentlyPlayed(req: Request, env: Env): Promi
     headers: { authorization: `Bearer ${accessToken}` },
   });
   if (!spRes.ok) {
-    return json({ ok: false, error: `Spotify API returned ${spRes.status}` }, 502);
+    return spotifyApiError(spRes);
   }
 
   const data = (await spRes.json()) as {
@@ -619,7 +640,7 @@ export async function handleSpotifyLikedTracks(req: Request, env: Env): Promise<
   const spRes = await fetch(`${API_BASE}/me/tracks?limit=20`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  if (!spRes.ok) return json({ ok: false, error: `Spotify API returned ${spRes.status}` }, 502);
+  if (!spRes.ok) return spotifyApiError(spRes);
   const data = (await spRes.json()) as {
     items?: {
       added_at: string;
@@ -667,7 +688,7 @@ export async function handleSpotifyAlbums(req: Request, env: Env): Promise<Respo
   const spRes = await fetch(`${API_BASE}/me/albums?limit=20`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  if (!spRes.ok) return json({ ok: false, error: `Spotify API returned ${spRes.status}` }, 502);
+  if (!spRes.ok) return spotifyApiError(spRes);
   const data = (await spRes.json()) as {
     items?: {
       added_at: string;
@@ -714,7 +735,7 @@ export async function handleSpotifyPlaylists(req: Request, env: Env): Promise<Re
   const spRes = await fetch(`${API_BASE}/me/playlists?limit=20`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  if (!spRes.ok) return json({ ok: false, error: `Spotify API returned ${spRes.status}` }, 502);
+  if (!spRes.ok) return spotifyApiError(spRes);
   const data = (await spRes.json()) as {
     items?: {
       id: string;

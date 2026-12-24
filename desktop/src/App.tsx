@@ -59,8 +59,9 @@ const STYLE_OPTIONS: { id: LyricStyle; label: string; desc: string }[] = [
   { id: "thread", label: "thread", desc: "Side history" },
   { id: "poster", label: "poster", desc: "Stacked big" },
   { id: "monolith", label: "monolith", desc: "Rising wall" },
-  { id: "constellation", label: "stars", desc: "Node map" },
-  { id: "stack", label: "stack", desc: "Tilted cards" },
+  { id: "constellation", label: "stars", desc: "Random map" },
+  { id: "stack", label: "stack", desc: "Random cards" },
+  { id: "convo", label: "convo", desc: "Insta DMs" },
   { id: "off", label: "off", desc: "Glow only" },
 ];
 
@@ -606,6 +607,12 @@ function ControlsView() {
     };
   }, []);
 
+  useEffect(() => {
+    if (activeTab === "status" || np?.sourceApp) {
+      void invoke<SmtcStatus>("get_smtc_status").then(setSmtcStatus).catch(() => {});
+    }
+  }, [activeTab, np?.sourceApp]);
+
   const runLyricsLookup = useCallback(
     (title: string, artist: string, duration: number, embeddedArt: string | null, isBrowser: boolean, bypassCache = false) => {
       const key = `${artist}|${title}`.toLowerCase();
@@ -777,6 +784,9 @@ function ControlsView() {
       } else if (e.key === "6") {
         void patchSetting("lyricStyle", "stack");
         pokeHud();
+      } else if (e.key === "7") {
+        void patchSetting("lyricStyle", "convo");
+        pokeHud();
       } else if (e.key.toLowerCase() === "f") {
         const order: FontPack[] = ["calm", "poster", "mono", "serif", "round"];
         const cur = order.indexOf(settings.fontPack);
@@ -928,6 +938,7 @@ function ControlsView() {
     const stageStyle = {
       ...themeVars,
       "--lyric-cycle": lineColor,
+      "--stage-bg-opacity": settings.stageBgOpacity,
     } as CSSProperties;
     return (
       <div
@@ -965,6 +976,7 @@ function ControlsView() {
             mode={stageBgMode}
             accentA={glowColors[0] ?? "#b06cd9"}
             accentB={glowColors[1] ?? "#569ed6"}
+            opacity={settings.stageBgOpacity}
           />
         )}
         <StageEffects
@@ -1027,6 +1039,23 @@ function ControlsView() {
             >
               bg: {BG_MODE_OPTIONS.find((o) => o.id === stageBgMode)?.label ?? stageBgMode}
             </button>
+            {stageBgMode !== "off" && (
+              <label
+                className="stage-bg-op-pill"
+                onClick={(e) => e.stopPropagation()}
+                title="Full-screen background opacity"
+              >
+                <span>bg {Math.round(settings.stageBgOpacity * 100)}%</span>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1}
+                  step={0.02}
+                  value={settings.stageBgOpacity}
+                  onChange={(e) => void patchSetting("stageBgOpacity", Number(e.target.value))}
+                />
+              </label>
+            )}
             <button
               type="button"
               className={`d-chip${lyricColorMode !== "white" ? " active" : ""}`}
@@ -1423,6 +1452,20 @@ function ControlsView() {
                   <span>{bm.desc}</span>
                 </button>
               ))}
+            </div>
+            <div className="d-slider-row" style={{ marginTop: 14 }}>
+              <div className="row-between">
+                <span className="d-kicker" style={{ margin: 0 }}>full-screen bg opacity</span>
+                <span className="d-mono">{Math.round(settings.stageBgOpacity * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.1}
+                max={1}
+                step={0.02}
+                value={settings.stageBgOpacity}
+                onChange={(e) => void patchSetting("stageBgOpacity", Number(e.target.value))}
+              />
             </div>
 
             <div className="d-divider" />
