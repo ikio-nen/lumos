@@ -83,7 +83,11 @@ export function SettingsPanel({
         />
         <Switch
           label="Reduce motion"
-          hint="Also on when your system asks for it."
+          hint={
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "Windows animation effects are currently off, so motion and beat glow are paused."
+              : "Also on when your system asks for it."
+          }
           checked={settings.reduceMotion}
           onChange={(reduceMotion) => patch({ reduceMotion })}
         />

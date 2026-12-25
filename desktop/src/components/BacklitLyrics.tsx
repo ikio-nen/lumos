@@ -167,24 +167,62 @@ function Poster({ lines, index, sung, title, artist, colors }: LyricProps) {
   );
 }
 
-// ---------- 4. Flash: one word at a time, filling the screen ----------
+// ---------- 4. Flash: one word at a time, filling the screen consistently on every laptop ----------
+function vividColor(hex: string | undefined): string {
+  if (!hex) return "#ffffff";
+  const clean = hex.replace("#", "").trim();
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return "#ffffff";
+  let r = parseInt(full.slice(0, 2), 16);
+  let g = parseInt(full.slice(2, 4), 16);
+  let b = parseInt(full.slice(4, 6), 16);
+  const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (l < 0.42) {
+    const boost = Math.min(0.68, (0.58 - l) * 1.15);
+    r = Math.round(r + (255 - r) * boost);
+    g = Math.round(g + (255 - g) * boost);
+    b = Math.round(b + (255 - b) * boost);
+    return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+  }
+  return `#${full}`;
+}
+
 function Flash({ lines, index, sung, title, artist, colors }: LyricProps) {
   const cur = index >= 0 ? lines[index] : undefined;
   const gs = groupsOf(cur);
   const k = nowGroup(gs, sung);
   const activeIdx = k >= 0 ? k : 0;
-  const word = index < 0 ? title : !cur?.text ? "" : gs[activeIdx]?.text ?? "";
+  const word = index < 0 ? title : !cur?.text ? "" : gs[activeIdx]?.text ?? gs[0]?.text ?? "";
+  const prevLine = textLine(lines, index - 1, -1);
   const prev =
     activeIdx > 0
       ? gs[activeIdx - 1]?.text ?? ""
-      : (textLine(lines, index - 1, -1) && groupsOf(textLine(lines, index - 1, -1)).slice(-1)[0]?.text) || "";
+      : prevLine ? groupsOf(prevLine).slice(-1)[0]?.text ?? "" : "";
   const seed = hashStr(`${index}:${activeIdx}`), r = rnd(seed);
-  const color = [`#fff`, colors[0], "#fff", colors[1] ?? colors[0], colors[2] ?? "#fff"][seed % 5];
-  const len = Math.max(3, [...word].length);
+  const palette = ["#ffffff", vividColor(colors[0]), "#ffffff", vividColor(colors[1] ?? colors[0]), vividColor(colors[2] ?? "#ffffff")];
+  const color = palette[seed % palette.length];
+  const len = Math.max(2.6, [...word].length);
+  const prevLen = Math.max(2.6, [...prev].length);
   return (
-    <div className="fl">
-      {prev && prev !== word && <span className="fl-ghost" key={`g${index}:${activeIdx}`} style={{ "--len": Math.max(3, [...prev].length) } as CSSProperties}>{prev}</span>}
-      {word ? <span className="fl-word" key={`w${index}:${activeIdx}`} style={{ "--len": len, "--rot": `${(r() * 8 - 4).toFixed(1)}deg`, color } as CSSProperties}><span>{word}</span></span> : <Dots />}
+    <div className="fl" data-has-word={word ? "1" : "0"}>
+      <div className="fl-stage">
+        {prev && prev !== word && (
+          <span className="fl-ghost" aria-hidden="true" key={`g${index}:${activeIdx}`} style={{ "--len": prevLen } as CSSProperties}>
+            {prev}
+          </span>
+        )}
+        {word ? (
+          <span
+            className="fl-word"
+            key={`w${index}:${activeIdx}`}
+            style={{ "--len": len, "--rot": `${(r() * 7 - 3.5).toFixed(1)}deg`, color } as CSSProperties}
+          >
+            <span>{word}</span>
+          </span>
+        ) : (
+          <Dots />
+        )}
+      </div>
       <p className="fl-line">{index < 0 ? artist : cur?.text ? <Words gs={gs} sung={sung > 0 ? sung : 1} cls="fw" /> : null}</p>
     </div>
   );
