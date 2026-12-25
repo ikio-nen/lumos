@@ -6,7 +6,8 @@ set -euo pipefail
 out="${1:?usage: collect-release.sh <out dir>}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 target="$root/desktop/src-tauri/target"
-version="$(node -p "require('$root/desktop/src-tauri/tauri.conf.json').version")"
+# A relative path, because Node on Windows can't open Git Bash's /d/a/... paths.
+version="$(cd "$root" && node -p "require('./desktop/src-tauri/tauri.conf.json').version")"
 mkdir -p "$out"
 
 # cp fails if the pattern matches nothing or more than one file.
