@@ -117,7 +117,7 @@ export function Lyrics({
   const posClass = `pos-${position}`;
   const alignClass = align ? `align-${align}` : "align-center";
   const fpClass = `fp-${fontFor(activeStyle, fontPack, genre)}`;
-  const fpOverrideClass = fontPack !== "auto" ? `fp-override ${fpClass}` : "";
+  const fpOverrideClass = fontPack !== "auto" || Boolean(genre) ? `fp-override ${fpClass}` : "";
   const mixAttr = mixMode ? "1" : undefined;
 
   // Use the verbatim MIT backlit lyrics & text styles for all 10 flagship modes,

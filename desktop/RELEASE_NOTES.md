@@ -1,1 +1,2 @@
-Lumos now runs on macOS and Linux as well as Windows. New: 16 lyric fonts that can match the song's genre, 7 lighting modes that react to bass, mids and treble, and a quick first-launch guide. Fixed: songs with titles in Hindi, Bengali, Japanese and other scripts no longer show another song's lyrics.
+Backlit lyric styles, vinyl/cover art controls, exit overlay pill & biquad beat waveform sync.
+Add macOS release script for builds.
