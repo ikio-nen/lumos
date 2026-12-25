@@ -106,6 +106,8 @@ export function Preview({
             genre={genre}
             scale={(settings.lyricStyle === "sing" ? 0.62 : 0.44) * settings.lyricSize}
             position={settings.lyricPosition}
+            offsetX={settings.lyricOffsetX * 0.4}
+            offsetY={settings.lyricOffsetY * 0.4}
             accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}
             accentSecondary={settings.matchCoverColors ? (glowColors[1] ?? glowColors[0]) : settings.lyricColorSecondary}
             title="Gold on the Water"

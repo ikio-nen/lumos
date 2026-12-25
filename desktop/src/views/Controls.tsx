@@ -17,6 +17,7 @@ import {
   StyleChoice,
 } from "../components/Look";
 import { Cover, PlayButtons, Progress } from "../components/Player";
+import { OverlayXYPad } from "../components/OverlayXYPad";
 import { Preview } from "../components/Preview";
 import { SettingsPanel } from "../components/SettingsPanel";
 import { SongPanel } from "../components/SongPanel";
@@ -267,6 +268,11 @@ export function ControlsView() {
                         />
                       </fieldset>
                     </Row>
+                    <OverlayXYPad
+                      x={settings.lyricOffsetX}
+                      y={settings.lyricOffsetY}
+                      onChange={(next) => patch(next)}
+                    />
                   </Group>
                 </div>
               </div>

@@ -75,6 +75,8 @@ export interface AppSettings {
   fontPack: FontPack;
   lyricSize: number;
   lyricPosition: LyricPosition;
+  lyricOffsetX: number;
+  lyricOffsetY: number;
   palette: string;
   alwaysOnTop: boolean;
   clickThrough: boolean;
@@ -135,6 +137,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontPack: "auto",
   lyricSize: 1.0,
   lyricPosition: "center",
+  lyricOffsetX: 0,
+  lyricOffsetY: 0,
   palette: "from the art",
   alwaysOnTop: true,
   clickThrough: true,
@@ -254,6 +258,14 @@ export function migrateSettings(raw: Partial<AppSettings>): AppSettings {
   merged.edgeBarOpacity = Math.max(
     0,
     Math.min(1, Number.isFinite(merged.edgeBarOpacity) ? merged.edgeBarOpacity : DEFAULT_SETTINGS.edgeBarOpacity),
+  );
+  merged.lyricOffsetX = Math.max(
+    -45,
+    Math.min(45, Math.round(Number.isFinite(merged.lyricOffsetX) ? merged.lyricOffsetX : DEFAULT_SETTINGS.lyricOffsetX)),
+  );
+  merged.lyricOffsetY = Math.max(
+    -45,
+    Math.min(45, Math.round(Number.isFinite(merged.lyricOffsetY) ? merged.lyricOffsetY : DEFAULT_SETTINGS.lyricOffsetY)),
   );
   if (ver < SETTINGS_VERSION) {
     merged.opacity = Math.min(merged.opacity, 0.72);

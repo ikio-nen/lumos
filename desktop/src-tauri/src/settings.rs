@@ -15,6 +15,8 @@ pub struct AppSettings {
     pub font_pack: String,
     pub lyric_size: f64,
     pub lyric_position: String,
+    pub lyric_offset_x: i32,
+    pub lyric_offset_y: i32,
     pub palette: String,
     pub always_on_top: bool,
     pub click_through: bool,
@@ -77,6 +79,8 @@ impl Default for AppSettings {
             font_pack: "auto".into(),
             lyric_size: 1.0,
             lyric_position: "center".into(),
+            lyric_offset_x: 0,
+            lyric_offset_y: 0,
             palette: "from the art".into(),
             always_on_top: true,
             click_through: true,
@@ -224,6 +228,16 @@ fn migrate_settings(mut s: AppSettings, raw_has_v2: bool) -> (AppSettings, bool)
     let clamped_bar = s.edge_bar_opacity.clamp(0.0, 1.0);
     if (clamped_bar - s.edge_bar_opacity).abs() > f64::EPSILON {
         s.edge_bar_opacity = clamped_bar;
+        changed = true;
+    }
+    let clamped_ox = s.lyric_offset_x.clamp(-45, 45);
+    if clamped_ox != s.lyric_offset_x {
+        s.lyric_offset_x = clamped_ox;
+        changed = true;
+    }
+    let clamped_oy = s.lyric_offset_y.clamp(-45, 45);
+    if clamped_oy != s.lyric_offset_y {
+        s.lyric_offset_y = clamped_oy;
         changed = true;
     }
     if !raw_has_v2 || s.settings_version < SETTINGS_VERSION {

@@ -230,6 +230,8 @@ export function OverlayView() {
             genre={localOverride?.genre ?? foundGenre}
             scale={settings.lyricSize}
             position={settings.lyricPosition}
+            offsetX={settings.lyricOffsetX}
+            offsetY={settings.lyricOffsetY}
             meta={meta}
             accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}
             accentSecondary={settings.matchCoverColors ? glowColors[1] : settings.lyricColorSecondary}

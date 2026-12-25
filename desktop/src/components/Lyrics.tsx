@@ -62,6 +62,8 @@ export function Lyrics({
   genre,
   scale,
   position,
+  offsetX = 0,
+  offsetY = 0,
   meta,
   accent,
   accentSecondary,
@@ -81,6 +83,8 @@ export function Lyrics({
   genre?: string | null;
   scale: number;
   position: LyricPosition;
+  offsetX?: number;
+  offsetY?: number;
   meta?: string;
   accent?: string;
   accentSecondary?: string;
@@ -134,6 +138,7 @@ export function Lyrics({
       "--on-c0": contrastInk(c0),
       "--lyric-accent": c0,
       "--lyric-accent-2": c1,
+      transform: offsetX || offsetY ? `translate(${offsetX}vw, ${offsetY}vh)` : undefined,
     } as CSSProperties;
     return (
       <div
@@ -165,6 +170,7 @@ export function Lyrics({
     "--lyric-scale": scale,
     "--lyric-accent": accent ?? "#b06cd9",
     "--lyric-accent-2": accentSecondary ?? accent ?? "#569ed6",
+    transform: offsetX || offsetY ? `translate(${offsetX}vw, ${offsetY}vh)` : undefined,
   } as CSSProperties;
 
   // Sing — merged single focal line + quiet next line, reserved height (no layout jump).
