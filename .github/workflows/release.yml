@@ -50,6 +50,9 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      # The app's screens too, so a mistake there shows up before three machines start building.
+      - run: npm ci && npm run typecheck && npm run build
+        working-directory: desktop
 
   desktop:
     needs: site
