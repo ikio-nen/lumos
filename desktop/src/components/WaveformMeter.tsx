@@ -86,9 +86,14 @@ export function WaveformMeter({
       }
       ctx.stroke();
 
-      // Beat kick aura along left edge when a kick triggers
+      // Beat kick aura along left edge when a kick triggers (rgba works on all WebView2 versions).
       if (beat > 0.15) {
-        ctx.fillStyle = `color-mix(in srgb, ${accent} ${Math.round(beat * 45)}%, transparent)`;
+        const clean = accent.replace("#", "").trim();
+        const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+        const r = /^[0-9a-fA-F]{6}$/.test(full) ? parseInt(full.slice(0, 2), 16) : 176;
+        const g = /^[0-9a-fA-F]{6}$/.test(full) ? parseInt(full.slice(2, 4), 16) : 108;
+        const bl = /^[0-9a-fA-F]{6}$/.test(full) ? parseInt(full.slice(4, 6), 16) : 217;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${(beat * 0.28).toFixed(3)})`;
         ctx.fillRect(0, 0, waveW, h);
       }
 

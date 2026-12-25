@@ -46,14 +46,16 @@ pub struct LevelMeter {
 
 impl LevelMeter {
     pub fn new() -> Self {
-        Self { floor: 0.01, peak: 0.15, smooth: 0.0 }
+        Self { floor: 0.002, peak: 0.04, smooth: 0.0 }
     }
 
     pub fn push(&mut self, rms: f32) -> f32 {
-        self.floor = (self.floor * 0.992 + rms * 0.008).min(rms + 0.005);
-        self.peak = (self.peak * 0.995).max(rms).max(self.floor + 0.06);
+        let rms = if rms.is_finite() { rms.max(0.0) } else { 0.0 };
+        self.floor = (self.floor * 0.992 + rms * 0.008).min(rms + 0.0015).max(0.0004);
+        // Tight adaptive minimum span so quiet laptop speakers track beats as vividly as loud headphones.
+        self.peak = (self.peak * 0.994).max(rms).max(self.floor + 0.018);
         let norm = ((rms - self.floor) / (self.peak - self.floor)).clamp(0.0, 1.0);
-        self.smooth += (norm - self.smooth) * if norm > self.smooth { 0.55 } else { 0.14 };
+        self.smooth += (norm - self.smooth) * if norm > self.smooth { 0.60 } else { 0.15 };
         self.smooth
     }
 }
@@ -100,10 +102,12 @@ impl BiquadLowPass {
 const ENERGY_HISTORY: usize = 56; // ~0.9s - 1.1s at ~50-60 Hz flush rate
 const MIN_BEAT_INTERVAL_SEC: f64 = 0.21; // ~285 BPM ceiling prevents double-triggering on boomy kicks
 
-/// 3-band crossover + 2nd-order sub-bass kick isolator + adaptive variance beat detector +
+/// 3-band crossover + DC blocker + 2nd-order sub-bass kick isolator + SuperFlux-inspired adaptive beat detector +
 /// live 32-point ephemeral waveform (zero audio ever saved or uploaded).
 pub struct BandAnalyzer {
     sr: f32,
+    dc_prev_x: f32,
+    dc_prev_y: f32,
     lp_sub: BiquadLowPass,
     lp_high: f32,
     a_high: f32,
@@ -121,6 +125,7 @@ pub struct BandAnalyzer {
     hist_pos: usize,
     hist_len: usize,
     prev_bass: f32,
+    prev_bass_2: f32,
     prev_mid: f32,
     last_beat_sec: f64,
     beat_intervals: [f64; 8],
@@ -138,6 +143,8 @@ impl BandAnalyzer {
         let a_high = 1.0 - (-2.0 * std::f32::consts::PI * 2600.0 / sr).exp();
         Self {
             sr,
+            dc_prev_x: 0.0,
+            dc_prev_y: 0.0,
             lp_sub: BiquadLowPass::new(sr, 145.0),
             lp_high: 0.0,
             a_high,
@@ -155,6 +162,7 @@ impl BandAnalyzer {
             hist_pos: 0,
             hist_len: 0,
             prev_bass: 0.0,
+            prev_bass_2: 0.0,
             prev_mid: 0.0,
             last_beat_sec: -10.0,
             beat_intervals: [0.0; 8],
@@ -169,18 +177,23 @@ impl BandAnalyzer {
 
     #[inline]
     pub fn feed(&mut self, sample: f32) {
-        let low = self.lp_sub.process(sample);
-        self.lp_high += self.a_high * (sample - self.lp_high);
-        let high = sample - self.lp_high;
-        let mid = sample - low - high;
+        let x = if sample.is_finite() { sample.clamp(-2.0, 2.0) } else { 0.0 };
+        // 1-pole DC blocker strips small DC bias found on some laptop Realtek/USB DACs.
+        let clean = x - self.dc_prev_x + 0.995 * self.dc_prev_y;
+        self.dc_prev_x = x;
+        self.dc_prev_y = clean;
+        let low = self.lp_sub.process(clean);
+        self.lp_high += self.a_high * (clean - self.lp_high);
+        let high = clean - self.lp_high;
+        let mid = clean - low - high;
         self.low_sq += (low as f64) * (low as f64);
         self.mid_sq += (mid as f64) * (mid as f64);
         self.high_sq += (high as f64) * (high as f64);
-        self.all_sq += (sample as f64) * (sample as f64);
+        self.all_sq += (clean as f64) * (clean as f64);
         self.count += 1;
         self.total_samples += 1;
         if self.wave_raw.len() < 4096 {
-            self.wave_raw.push(sample);
+            self.wave_raw.push(clean);
         }
     }
 
@@ -267,19 +280,21 @@ impl BandAnalyzer {
             (bass, 0.08)
         };
 
-        let bass_flux = bass - self.prev_bass;
+        let bass_flux = bass - self.prev_bass.min(self.prev_bass_2);
         let mid_flux = mid - self.prev_mid;
+        self.prev_bass_2 = self.prev_bass;
         self.prev_bass = bass;
         self.prev_mid = mid;
 
-        // Weighted onset strength: sub-bass dominates, crisp snare/clap flux helps non-4/4 tracks.
+        // Weighted SuperFlux-inspired onset strength: sub-bass dominates, crisp snare/clap flux helps non-4/4 tracks.
         let onset = bass_flux.max(0.0) * 0.78 + mid_flux.max(0.0) * 0.22;
         let now_sec = self.total_samples as f64 / self.sr as f64;
-        let dyn_thresh = (mean + (0.11 + stddev * 0.95)).min(0.92);
-        let energy_hit = bass > 0.24 && (bass > dyn_thresh || (onset > 0.085 && bass > mean + 0.03));
+        let dyn_thresh = (mean + (0.10 + stddev * 0.90)).min(0.90);
+        let audible_gate = rms_all >= 0.0008;
+        let energy_hit = audible_gate && bass > 0.20 && (bass > dyn_thresh || (onset > 0.09 && bass > mean + 0.03));
 
         if energy_hit && (now_sec - self.last_beat_sec) >= MIN_BEAT_INTERVAL_SEC {
-            let punch = ((bass - mean).max(0.0) * 1.8 + onset * 2.2).clamp(0.0, 1.0);
+            let punch = ((bass - mean).max(0.0) * 1.85 + onset * 2.1).clamp(0.0, 1.0);
             self.beat = (0.68 + punch * 0.32).clamp(0.68, 1.0);
             self.record_beat_interval(now_sec);
         } else {
@@ -292,7 +307,7 @@ impl BandAnalyzer {
         self.hist_pos = (self.hist_pos + 1) % ENERGY_HISTORY;
         self.hist_len = (self.hist_len + 1).min(ENERGY_HISTORY);
 
-        if rms_all < 0.002 {
+        if rms_all < 0.0008 {
             if self.beat < 0.02 {
                 self.beat = 0.0;
             }
@@ -571,5 +586,39 @@ mod tests {
         assert!(saw_wave, "waveform should capture live peaks");
         assert!((6..=9).contains(&beats), "expected ~8 beats in 4s @ 120 BPM, got {beats}");
         assert!((105.0..=135.0).contains(&last_bpm), "expected ~120 BPM estimate, got {last_bpm}");
+    }
+
+    #[test]
+    fn detects_quiet_laptop_kicks_and_ignores_nan_or_silence() {
+        let sr = 48_000u32;
+        let frame = 960usize;
+        let mut analyzer = BandAnalyzer::new(sr);
+        let mut beats = 0usize;
+        let mut prev_beat = 0.0f32;
+        // Inject NaN/Inf garbage first — analyzer must remain finite and silent.
+        for _ in 0..frame {
+            analyzer.feed(f32::NAN);
+            analyzer.feed(f32::INFINITY);
+        }
+        let (_, clean) = analyzer.flush();
+        assert!(clean.level.is_finite() && clean.beat == 0.0);
+
+        // 4 seconds of very quiet 120 BPM kicks (amp 0.06, simulating low laptop volume).
+        for chunk in 0..200 {
+            let t0 = chunk as f32 * 0.02;
+            let in_beat = t0 % 0.5;
+            let env = if in_beat < 0.12 { (-in_beat * 26.0).exp() } else { 0.0 };
+            for i in 0..frame {
+                let t = t0 + i as f32 / sr as f32;
+                let s = (2.0 * std::f32::consts::PI * 62.0 * t).sin() * env * 0.06;
+                analyzer.feed(s);
+            }
+            let (_, bands) = analyzer.flush();
+            if bands.beat >= 0.68 && bands.beat > prev_beat + 0.15 {
+                beats += 1;
+            }
+            prev_beat = bands.beat;
+        }
+        assert!((6..=9).contains(&beats), "expected quiet kicks to detect ~8 beats, got {beats}");
     }
 }

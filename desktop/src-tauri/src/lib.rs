@@ -80,6 +80,8 @@ fn spawn_overlay_cursor_loop(app: AppHandle, running: Arc<AtomicBool>) {
     std::thread::spawn(move || {
         let mut last = POINT { x: i32::MIN, y: i32::MIN };
         let mut hovering_exit = false;
+        let mut cached_rect: Option<(i32, i32, i32, i32)> = None;
+        let mut rect_tick: u8 = 0;
         let mut last_emit = std::time::Instant::now()
             .checked_sub(std::time::Duration::from_secs(10))
             .unwrap_or_else(std::time::Instant::now);
@@ -96,6 +98,7 @@ fn spawn_overlay_cursor_loop(app: AppHandle, running: Arc<AtomicBool>) {
             };
             let visible = win.is_visible().unwrap_or(false);
             if !visible || !show_exit {
+                cached_rect = None;
                 if hovering_exit {
                     hovering_exit = false;
                     let _ = win.set_ignore_cursor_events(want_click_through);
@@ -117,14 +120,21 @@ fn spawn_overlay_cursor_loop(app: AppHandle, running: Arc<AtomicBool>) {
                 }
 
                 if want_click_through {
-                    if let (Ok(pos), Ok(size)) = (win.outer_position(), win.outer_size()) {
-                        let scale = win.scale_factor().unwrap_or(1.0);
-                        let cx = pos.x + size.width as i32 / 2;
-                        let half_w = (76.0 * scale) as i32;
-                        let left = cx - half_w;
-                        let right = cx + half_w;
-                        let top = pos.y + (12.0 * scale) as i32;
-                        let bottom = pos.y + (56.0 * scale) as i32;
+                    if cached_rect.is_none() || rect_tick % 10 == 0 {
+                        if let (Ok(pos), Ok(size)) = (win.outer_position(), win.outer_size()) {
+                            let scale = win.scale_factor().unwrap_or(1.0);
+                            let cx = pos.x + size.width as i32 / 2;
+                            let half_w = (76.0 * scale) as i32;
+                            cached_rect = Some((
+                                cx - half_w,
+                                cx + half_w,
+                                pos.y + (12.0 * scale) as i32,
+                                pos.y + (56.0 * scale) as i32,
+                            ));
+                        }
+                    }
+                    rect_tick = rect_tick.wrapping_add(1);
+                    if let Some((left, right, top, bottom)) = cached_rect {
                         let inside = pt.x >= left && pt.x <= right && pt.y >= top && pt.y <= bottom;
                         if inside != hovering_exit {
                             hovering_exit = inside;
