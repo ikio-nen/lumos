@@ -80,7 +80,7 @@ export function Glow({
 
   const animate = !lowGpu && !reduceMotion;
 
-  // Flagship lightweight Backlit mode: 3 GPU-composited masked layers (bloom, soft, edge).
+  // Flagship lightweight Backlit mode: GPU-composited masked layers (halo, bloom, soft, edge).
   if (isBacklit) {
     return (
       <div
@@ -91,9 +91,14 @@ export function Glow({
         aria-hidden="true"
       >
         {!lowGpu && (
-          <div className="bl-layer bl-bloom">
-            <div className="bl-ring" />
-          </div>
+          <>
+            <div className="bl-layer bl-halo">
+              <div className="bl-ring" />
+            </div>
+            <div className="bl-layer bl-bloom">
+              <div className="bl-ring" />
+            </div>
+          </>
         )}
         <div className="bl-layer bl-soft">
           <div className="bl-ring" />
