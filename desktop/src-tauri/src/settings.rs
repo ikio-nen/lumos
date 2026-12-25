@@ -8,6 +8,7 @@ use std::path::PathBuf;
 pub struct AppSettings {
     pub settings_version: u32,
     pub opacity: f64,
+    pub edge_bar_opacity: f64,
     pub glow_size: u32,
     pub glow_power: f64,
     pub lyric_style: String,
@@ -17,6 +18,7 @@ pub struct AppSettings {
     pub palette: String,
     pub always_on_top: bool,
     pub click_through: bool,
+    pub show_exit_button: bool,
     pub show_chip: bool,
     pub ambient_idle: bool,
     pub game_mode_low_gpu: bool,
@@ -32,6 +34,17 @@ pub struct AppSettings {
     pub sync_offset_ms: i32,
     pub monitor_index: usize,
     pub stage_bg_opacity: f64,
+    pub art_blur: u32,
+    pub art_brightness: f64,
+    pub art_saturation: f64,
+    pub art_contrast: f64,
+    pub art_vignette: f64,
+    pub show_cover_card: bool,
+    pub cover_card_style: String,
+    pub art_scale: f64,
+    pub art_card_opacity: f64,
+    pub art_position: String,
+    pub art_spin: bool,
     pub rotate_glow: bool,
     pub lyric_color_mode: String,
     pub custom_rim: bool,
@@ -43,6 +56,11 @@ pub struct AppSettings {
     pub glow_spread: f64,
     pub beat_react: f64,
     pub corner_glow: bool,
+    pub mix_mode: bool,
+    pub glow_preset: String,
+    pub stage_backdrop_mode: String,
+    pub lyric_align: String,
+    pub hide_controls_playing: bool,
 }
 
 pub const SETTINGS_VERSION: u32 = 2;
@@ -52,7 +70,8 @@ impl Default for AppSettings {
         Self {
             settings_version: SETTINGS_VERSION,
             opacity: 0.72,
-            glow_size: 10,
+            edge_bar_opacity: 0.2,
+            glow_size: 18,
             glow_power: 0.75,
             lyric_style: "sing".into(),
             font_pack: "auto".into(),
@@ -61,6 +80,7 @@ impl Default for AppSettings {
             palette: "from the art".into(),
             always_on_top: true,
             click_through: true,
+            show_exit_button: true,
             show_chip: false,
             ambient_idle: false,
             game_mode_low_gpu: false,
@@ -76,6 +96,17 @@ impl Default for AppSettings {
             sync_offset_ms: 0,
             monitor_index: 0,
             stage_bg_opacity: 0.78,
+            art_blur: 28,
+            art_brightness: 0.55,
+            art_saturation: 1.35,
+            art_contrast: 1.05,
+            art_vignette: 0.65,
+            show_cover_card: false,
+            cover_card_style: "rounded".into(),
+            art_scale: 1.0,
+            art_card_opacity: 0.78,
+            art_position: "behind".into(),
+            art_spin: false,
             rotate_glow: true,
             lyric_color_mode: "tint".into(),
             custom_rim: false,
@@ -87,6 +118,11 @@ impl Default for AppSettings {
             glow_spread: 1.1,
             beat_react: 1.0,
             corner_glow: true,
+            mix_mode: false,
+            glow_preset: "medium".into(),
+            stage_backdrop_mode: "auto".into(),
+            lyric_align: "center".into(),
+            hide_controls_playing: true,
         }
     }
 }
@@ -120,6 +156,74 @@ fn migrate_settings(mut s: AppSettings, raw_has_v2: bool) -> (AppSettings, bool)
     let mapped_style = migrate_style(&s.lyric_style);
     if mapped_style != s.lyric_style {
         s.lyric_style = mapped_style;
+        changed = true;
+    }
+    if !matches!(s.glow_preset.as_str(), "thin" | "medium" | "thick") {
+        s.glow_preset = "medium".into();
+        changed = true;
+    }
+    if !matches!(s.stage_backdrop_mode.as_str(), "auto" | "dark" | "haze") {
+        s.stage_backdrop_mode = "auto".into();
+        changed = true;
+    }
+    if !matches!(s.lyric_align.as_str(), "left" | "center") {
+        s.lyric_align = "center".into();
+        changed = true;
+    }
+    let clamped_blur = s.art_blur.min(80);
+    if clamped_blur != s.art_blur {
+        s.art_blur = clamped_blur;
+        changed = true;
+    }
+    let clamped_bright = s.art_brightness.clamp(0.1, 1.2);
+    if (clamped_bright - s.art_brightness).abs() > f64::EPSILON {
+        s.art_brightness = clamped_bright;
+        changed = true;
+    }
+    let clamped_sat = s.art_saturation.clamp(0.5, 2.2);
+    if (clamped_sat - s.art_saturation).abs() > f64::EPSILON {
+        s.art_saturation = clamped_sat;
+        changed = true;
+    }
+    let clamped_contrast = s.art_contrast.clamp(0.6, 1.6);
+    if (clamped_contrast - s.art_contrast).abs() > f64::EPSILON {
+        s.art_contrast = clamped_contrast;
+        changed = true;
+    }
+    let clamped_vig = s.art_vignette.clamp(0.0, 1.0);
+    if (clamped_vig - s.art_vignette).abs() > f64::EPSILON {
+        s.art_vignette = clamped_vig;
+        changed = true;
+    }
+    let clamped_scale = s.art_scale.clamp(0.5, 1.8);
+    if (clamped_scale - s.art_scale).abs() > f64::EPSILON {
+        s.art_scale = clamped_scale;
+        changed = true;
+    }
+    let clamped_card_op = s.art_card_opacity.clamp(0.15, 1.0);
+    if (clamped_card_op - s.art_card_opacity).abs() > f64::EPSILON {
+        s.art_card_opacity = clamped_card_op;
+        changed = true;
+    }
+    if !matches!(
+        s.cover_card_style.as_str(),
+        "rounded" | "square" | "circle" | "sleeve" | "frameless"
+    ) {
+        s.cover_card_style = "rounded".into();
+        changed = true;
+    }
+    if !matches!(s.art_position.as_str(), "behind" | "right" | "left") {
+        s.art_position = "behind".into();
+        changed = true;
+    }
+    let clamped_bg = s.stage_bg_opacity.clamp(0.0, 1.0);
+    if (clamped_bg - s.stage_bg_opacity).abs() > f64::EPSILON {
+        s.stage_bg_opacity = clamped_bg;
+        changed = true;
+    }
+    let clamped_bar = s.edge_bar_opacity.clamp(0.0, 1.0);
+    if (clamped_bar - s.edge_bar_opacity).abs() > f64::EPSILON {
+        s.edge_bar_opacity = clamped_bar;
         changed = true;
     }
     if !raw_has_v2 || s.settings_version < SETTINGS_VERSION {

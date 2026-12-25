@@ -1,20 +1,81 @@
 // Every choice the Controls window and full-screen lyrics offer.
 import { useCallback, useState } from "react";
 import type { StageTexture } from "../components/StageEffects";
-import type { AppSettings, FontPack, GlowMode, LyricColorMode, LyricStyle } from "../types";
+import type {
+  AppSettings,
+  ArtPosition,
+  CoverCardStyle,
+  FontPack,
+  GlowMode,
+  GlowPreset,
+  LyricAlign,
+  LyricColorMode,
+  LyricStyle,
+  StageBackdropMode,
+} from "../types";
 import { PRESETS } from "./palette";
 
 export type Option<T extends string> = { id: T; label: string; hint?: string };
 
 export const STYLES: Option<LyricStyle>[] = [
-  { id: "sing", label: "Sing", hint: "One line at a time" },
-  { id: "thread", label: "Thread", hint: "Past lines stay" },
-  { id: "poster", label: "Poster", hint: "Big stacked words" },
+  { id: "thread", label: "Thread", hint: "The song as a conversation" },
+  { id: "sing", label: "Sing", hint: "One big line that fills in" },
+  { id: "poster", label: "Poster", hint: "Every line as a gig poster" },
+  { id: "flash", label: "Flash", hint: "One word at a time" },
+  { id: "neon", label: "Neon", hint: "Tubes that buzz on" },
+  { id: "vinyl", label: "Vinyl", hint: "A record spinning beside it" },
+  { id: "scroll", label: "Scroll", hint: "Whole song gliding past" },
+  { id: "cutout", label: "Cutout", hint: "Magazine scraps stuck on" },
+  { id: "film", label: "Film", hint: "Letterbox, grain & subtitles" },
+  { id: "drop", label: "Drop", hint: "Words fall in and bounce" },
   { id: "monolith", label: "Monolith", hint: "Rising wall of lines" },
   { id: "constellation", label: "Stars", hint: "Words on a star map" },
   { id: "stack", label: "Stack", hint: "Tilted word cards" },
-  { id: "convo", label: "Convo", hint: "Chat bubbles" },
+  { id: "convo", label: "Convo", hint: "DM chat bubbles" },
   { id: "off", label: "Off", hint: "Glow only" },
+];
+
+export const MIX_STYLES: Exclude<LyricStyle, "off">[] = [
+  "thread",
+  "sing",
+  "poster",
+  "flash",
+  "neon",
+  "vinyl",
+  "scroll",
+  "cutout",
+  "film",
+  "drop",
+];
+
+/** Deterministically rotates through lyric styles every few lines when Mix Mode is active. */
+export function resolveMixStyle(
+  base: LyricStyle,
+  index: number,
+  mixMode: boolean,
+  linesPerStyle = 4,
+): LyricStyle {
+  if (!mixMode || base === "off" || index < 0) return base;
+  const startIdx = Math.max(0, MIX_STYLES.indexOf(base as Exclude<LyricStyle, "off">));
+  const bucket = Math.floor(index / Math.max(1, linesPerStyle));
+  return MIX_STYLES[(startIdx + bucket) % MIX_STYLES.length];
+}
+
+export const GLOW_PRESETS: Option<GlowPreset>[] = [
+  { id: "thin", label: "Thin" },
+  { id: "medium", label: "Medium" },
+  { id: "thick", label: "Thick" },
+];
+
+export const STAGE_BACKDROPS: Option<StageBackdropMode>[] = [
+  { id: "auto", label: "Auto" },
+  { id: "dark", label: "Dark" },
+  { id: "haze", label: "Cover Haze" },
+];
+
+export const LYRIC_ALIGNS: Option<LyricAlign>[] = [
+  { id: "left", label: "Left" },
+  { id: "center", label: "Center" },
 ];
 
 export const FONTS: Option<FontPack>[] = [
@@ -51,6 +112,20 @@ export const BACKDROPS: Option<Backdrop>[] = [
   { id: "halftone", label: "Dots", hint: "Printed dots" },
   { id: "ascii", label: "Text", hint: "Drawn in characters" },
   { id: "off", label: "Black", hint: "No artwork" },
+];
+
+export const COVER_CARD_STYLES: Option<CoverCardStyle>[] = [
+  { id: "rounded", label: "Glass" },
+  { id: "square", label: "Jacket" },
+  { id: "circle", label: "Disc" },
+  { id: "sleeve", label: "Vinyl sleeve" },
+  { id: "frameless", label: "Bare" },
+];
+
+export const ART_POSITIONS: Option<ArtPosition>[] = [
+  { id: "behind", label: "Behind" },
+  { id: "left", label: "Left" },
+  { id: "right", label: "Right" },
 ];
 
 export const GLOW_MODES: Option<GlowMode>[] = [

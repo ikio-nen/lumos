@@ -4,7 +4,9 @@
 
 use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub const WAVEFORM_POINTS: usize = 32;
+
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioBands {
     pub level: f32,
@@ -12,16 +14,26 @@ pub struct AudioBands {
     pub mid: f32,
     pub treble: f32,
     pub beat: f32,
+    pub bpm: f32,
+    pub waveform: Vec<f32>,
 }
 
 impl AudioBands {
-    pub fn max_diff(self, other: Self) -> f32 {
-        (self.level - other.level)
+    pub fn max_diff(&self, other: &Self) -> f32 {
+        let base = (self.level - other.level)
             .abs()
             .max((self.bass - other.bass).abs())
             .max((self.mid - other.mid).abs())
             .max((self.treble - other.treble).abs())
             .max((self.beat - other.beat).abs())
+            .max(((self.bpm - other.bpm).abs()) * 0.02);
+        let wave_diff = self
+            .waveform
+            .iter()
+            .zip(other.waveform.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        base.max(wave_diff * 0.5)
     }
 }
 
@@ -46,56 +58,119 @@ impl LevelMeter {
     }
 }
 
-/// Lightweight 3-band one-pole crossover + beat-onset detector (zero allocations, zero crates).
+/// 2nd-order Butterworth low-pass biquad (-12 dB/oct) for tight kick-drum isolation.
+struct BiquadLowPass {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1: f32,
+    z2: f32,
+}
+
+impl BiquadLowPass {
+    fn new(sample_rate: f32, cutoff_hz: f32) -> Self {
+        let w0 = 2.0 * std::f32::consts::PI * cutoff_hz / sample_rate.max(8_000.0);
+        let cos_w0 = w0.cos();
+        let sin_w0 = w0.sin();
+        let q = std::f32::consts::FRAC_1_SQRT_2;
+        let alpha = sin_w0 / (2.0 * q);
+        let a0 = 1.0 + alpha;
+        Self {
+            b0: ((1.0 - cos_w0) * 0.5) / a0,
+            b1: (1.0 - cos_w0) / a0,
+            b2: ((1.0 - cos_w0) * 0.5) / a0,
+            a1: (-2.0 * cos_w0) / a0,
+            a2: (1.0 - alpha) / a0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.z1;
+        self.z1 = self.b1 * x - self.a1 * y + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        y
+    }
+}
+
+const ENERGY_HISTORY: usize = 56; // ~0.9s - 1.1s at ~50-60 Hz flush rate
+const MIN_BEAT_INTERVAL_SEC: f64 = 0.21; // ~285 BPM ceiling prevents double-triggering on boomy kicks
+
+/// 3-band crossover + 2nd-order sub-bass kick isolator + adaptive variance beat detector +
+/// live 32-point ephemeral waveform (zero audio ever saved or uploaded).
 pub struct BandAnalyzer {
-    lp_low: f32,
+    sr: f32,
+    lp_sub: BiquadLowPass,
     lp_high: f32,
-    a_low: f32,
     a_high: f32,
     low_sq: f64,
     mid_sq: f64,
     high_sq: f64,
     all_sq: f64,
     count: usize,
+    total_samples: u64,
     m_all: LevelMeter,
     m_low: LevelMeter,
     m_mid: LevelMeter,
     m_high: LevelMeter,
-    bass_avg: f32,
-    beat: f32,
+    bass_history: [f32; ENERGY_HISTORY],
+    hist_pos: usize,
+    hist_len: usize,
     prev_bass: f32,
+    prev_mid: f32,
+    last_beat_sec: f64,
+    beat_intervals: [f64; 8],
+    interval_pos: usize,
+    interval_len: usize,
+    bpm: f32,
+    beat: f32,
+    wave_bins: [f32; WAVEFORM_POINTS],
+    wave_raw: Vec<f32>,
 }
 
 impl BandAnalyzer {
     pub fn new(sample_rate: u32) -> Self {
         let sr = (sample_rate.max(8_000)) as f32;
-        let a_low = 1.0 - (-2.0 * std::f32::consts::PI * 220.0 / sr).exp();
-        let a_high = 1.0 - (-2.0 * std::f32::consts::PI * 2400.0 / sr).exp();
+        let a_high = 1.0 - (-2.0 * std::f32::consts::PI * 2600.0 / sr).exp();
         Self {
-            lp_low: 0.0,
+            sr,
+            lp_sub: BiquadLowPass::new(sr, 145.0),
             lp_high: 0.0,
-            a_low,
             a_high,
             low_sq: 0.0,
             mid_sq: 0.0,
             high_sq: 0.0,
             all_sq: 0.0,
             count: 0,
+            total_samples: 0,
             m_all: LevelMeter::new(),
             m_low: LevelMeter::new(),
             m_mid: LevelMeter::new(),
             m_high: LevelMeter::new(),
-            bass_avg: 0.0,
-            beat: 0.0,
+            bass_history: [0.0; ENERGY_HISTORY],
+            hist_pos: 0,
+            hist_len: 0,
             prev_bass: 0.0,
+            prev_mid: 0.0,
+            last_beat_sec: -10.0,
+            beat_intervals: [0.0; 8],
+            interval_pos: 0,
+            interval_len: 0,
+            bpm: 0.0,
+            beat: 0.0,
+            wave_bins: [0.0; WAVEFORM_POINTS],
+            wave_raw: Vec::with_capacity(2048),
         }
     }
 
     #[inline]
     pub fn feed(&mut self, sample: f32) {
-        self.lp_low += self.a_low * (sample - self.lp_low);
+        let low = self.lp_sub.process(sample);
         self.lp_high += self.a_high * (sample - self.lp_high);
-        let low = self.lp_low;
         let high = sample - self.lp_high;
         let mid = sample - low - high;
         self.low_sq += (low as f64) * (low as f64);
@@ -103,6 +178,51 @@ impl BandAnalyzer {
         self.high_sq += (high as f64) * (high as f64);
         self.all_sq += (sample as f64) * (sample as f64);
         self.count += 1;
+        self.total_samples += 1;
+        if self.wave_raw.len() < 4096 {
+            self.wave_raw.push(sample);
+        }
+    }
+
+    fn update_waveform(&mut self) {
+        let n = self.wave_raw.len();
+        if n == 0 {
+            for b in &mut self.wave_bins {
+                *b *= 0.72;
+            }
+            return;
+        }
+        for i in 0..WAVEFORM_POINTS {
+            let start = (i * n) / WAVEFORM_POINTS;
+            let end = (((i + 1) * n) / WAVEFORM_POINTS).max(start + 1).min(n);
+            // Peak-preserving signed sample keeps sharp kick transients visible in the mini oscilloscope.
+            let mut peak = 0.0f32;
+            for &s in &self.wave_raw[start..end] {
+                if s.abs() > peak.abs() {
+                    peak = s;
+                }
+            }
+            let norm = (peak * 2.4).clamp(-1.0, 1.0);
+            self.wave_bins[i] = self.wave_bins[i] * 0.25 + norm * 0.75;
+        }
+        self.wave_raw.clear();
+    }
+
+    fn record_beat_interval(&mut self, now_sec: f64) {
+        let dt = now_sec - self.last_beat_sec;
+        self.last_beat_sec = now_sec;
+        if (0.28..=1.2).contains(&dt) {
+            self.beat_intervals[self.interval_pos] = dt;
+            self.interval_pos = (self.interval_pos + 1) % self.beat_intervals.len();
+            self.interval_len = (self.interval_len + 1).min(self.beat_intervals.len());
+            if self.interval_len >= 3 {
+                let mut sorted: Vec<f64> = self.beat_intervals[..self.interval_len].to_vec();
+                sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                let med = sorted[sorted.len() / 2];
+                let est = (60.0 / med).clamp(60.0, 200.0) as f32;
+                self.bpm = if self.bpm < 1.0 { est } else { self.bpm * 0.75 + est * 0.25 };
+            }
+        }
     }
 
     pub fn flush(&mut self) -> (f32, AudioBands) {
@@ -123,26 +243,78 @@ impl BandAnalyzer {
         self.all_sq = 0.0;
         self.count = 0;
 
+        self.update_waveform();
+
         let level = self.m_all.push(rms_all);
         let bass = self.m_low.push(rms_low);
         let mid = self.m_mid.push(rms_mid);
         let treble = self.m_high.push(rms_high);
 
-        // Beat onset: sharp upward jump in bass over slow rolling bass energy.
-        let rising = bass - self.prev_bass;
-        let over_avg = bass - self.bass_avg;
-        self.bass_avg = self.bass_avg * 0.92 + bass * 0.08;
-        self.prev_bass = bass;
-        if rising > 0.14 && over_avg > 0.12 && bass > 0.35 {
-            self.beat = (bass * 1.15).clamp(0.45, 1.0);
+        // Adaptive sound-energy onset detector using rolling mean + variance over ~1s history.
+        let (mean, stddev) = if self.hist_len > 0 {
+            let sum: f32 = self.bass_history[..self.hist_len].iter().copied().sum();
+            let mean = sum / self.hist_len as f32;
+            let var: f32 = self.bass_history[..self.hist_len]
+                .iter()
+                .map(|&v| {
+                    let d = v - mean;
+                    d * d
+                })
+                .sum::<f32>()
+                / self.hist_len as f32;
+            (mean, var.sqrt())
         } else {
-            self.beat *= 0.78;
-        }
-        if rms_all < 0.002 && self.beat < 0.02 {
-            self.beat = 0.0;
+            (bass, 0.08)
+        };
+
+        let bass_flux = bass - self.prev_bass;
+        let mid_flux = mid - self.prev_mid;
+        self.prev_bass = bass;
+        self.prev_mid = mid;
+
+        // Weighted onset strength: sub-bass dominates, crisp snare/clap flux helps non-4/4 tracks.
+        let onset = bass_flux.max(0.0) * 0.78 + mid_flux.max(0.0) * 0.22;
+        let now_sec = self.total_samples as f64 / self.sr as f64;
+        let dyn_thresh = (mean + (0.11 + stddev * 0.95)).min(0.92);
+        let energy_hit = bass > 0.24 && (bass > dyn_thresh || (onset > 0.085 && bass > mean + 0.03));
+
+        if energy_hit && (now_sec - self.last_beat_sec) >= MIN_BEAT_INTERVAL_SEC {
+            let punch = ((bass - mean).max(0.0) * 1.8 + onset * 2.2).clamp(0.0, 1.0);
+            self.beat = (0.68 + punch * 0.32).clamp(0.68, 1.0);
+            self.record_beat_interval(now_sec);
+        } else {
+            // Smooth musical exponential release (~140-180ms tail at 60 Hz).
+            self.beat *= 0.82;
         }
 
-        (rms_all, AudioBands { level, bass, mid, treble, beat: self.beat })
+        // Push current bass energy AFTER threshold comparison so the kick never masks itself.
+        self.bass_history[self.hist_pos] = bass;
+        self.hist_pos = (self.hist_pos + 1) % ENERGY_HISTORY;
+        self.hist_len = (self.hist_len + 1).min(ENERGY_HISTORY);
+
+        if rms_all < 0.002 {
+            if self.beat < 0.02 {
+                self.beat = 0.0;
+            }
+            if (now_sec - self.last_beat_sec) > 3.5 {
+                self.bpm = 0.0;
+                self.interval_len = 0;
+            }
+        }
+
+        let combined_level = (level * 0.38 + bass * 0.62 + self.beat * 0.30).clamp(0.0, 1.0);
+        (
+            rms_all,
+            AudioBands {
+                level: combined_level,
+                bass,
+                mid,
+                treble,
+                beat: self.beat,
+                bpm: self.bpm.round(),
+                waveform: self.wave_bins.to_vec(),
+            },
+        )
     }
 }
 
@@ -363,5 +535,41 @@ mod tests {
         let (_, b_high) = high.flush();
         assert!(b_low.bass > b_low.treble, "80Hz should favor bass: {b_low:?}");
         assert!(b_high.treble > b_high.bass, "6kHz should favor treble: {b_high:?}");
+    }
+
+    #[test]
+    fn detects_periodic_120bpm_kicks_and_waveform() {
+        let sr = 48_000u32;
+        let frame = 960usize; // 20ms chunks (~50 Hz)
+        let mut analyzer = BandAnalyzer::new(sr);
+        let mut beats = 0usize;
+        let mut prev_beat = 0.0f32;
+        let mut last_bpm = 0.0f32;
+        let mut saw_wave = false;
+        // 4 seconds of synthetic 120 BPM kick drum (every 0.5s).
+        for chunk in 0..200 {
+            let t0 = chunk as f32 * 0.02;
+            let in_beat = t0 % 0.5;
+            let env = if in_beat < 0.12 { (-in_beat * 26.0).exp() } else { 0.0 };
+            for i in 0..frame {
+                let t = t0 + i as f32 / sr as f32;
+                let s = (2.0 * std::f32::consts::PI * 62.0 * t).sin() * env * 0.8 + 0.01 * (t * 440.0).sin();
+                analyzer.feed(s);
+            }
+            let (_, bands) = analyzer.flush();
+            if bands.beat >= 0.68 && bands.beat > prev_beat + 0.15 {
+                beats += 1;
+            }
+            prev_beat = bands.beat;
+            if bands.bpm > 0.0 {
+                last_bpm = bands.bpm;
+            }
+            if bands.waveform.iter().any(|&v| v.abs() > 0.1) {
+                saw_wave = true;
+            }
+        }
+        assert!(saw_wave, "waveform should capture live peaks");
+        assert!((6..=9).contains(&beats), "expected ~8 beats in 4s @ 120 BPM, got {beats}");
+        assert!((105.0..=135.0).contains(&last_bpm), "expected ~120 BPM estimate, got {last_bpm}");
     }
 }

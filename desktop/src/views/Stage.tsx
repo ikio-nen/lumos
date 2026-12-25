@@ -1,36 +1,50 @@
-// Full-screen lyrics. Controls fade in when the mouse moves and leave the lyrics alone otherwise.
+// Full-screen dark-room Stage Mode inspired by backlit's calm edge-glow UX.
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArtCanvasBackdrop } from "../components/ArtCanvasBackdrop";
 import { ChordsStrip } from "../components/ChordsPanel";
 import { Glow } from "../components/Glow";
-import { BackdropGroups, FontChoice, GlowModeChoice, LyricColorChoice, PaletteChoice, SizeSlider, StyleChoice } from "../components/Look";
+import { LightPopover } from "../components/LightPopover";
 import { Lyrics } from "../components/Lyrics";
-import { Cover, PlayButtons, Progress, Timing } from "../components/Player";
+import { Cover, PlayButtons, Progress } from "../components/Player";
 import { StageEffects } from "../components/StageEffects";
-import { Button, Group } from "../components/ui";
+import { StyleDrawer } from "../components/StyleDrawer";
+import { Button, Group, Icon } from "../components/ui";
 import { lyricColorClass, lyricColorVars } from "../lib/colors";
-import { BACKDROPS, EFFECTS, FONTS, LYRIC_COLORS, STYLES, nextId, type StagePrefs } from "../lib/options";
+import {
+  EFFECTS,
+  FONTS,
+  LYRIC_COLORS,
+  STAGE_BACKDROPS,
+  STYLES,
+  nextId,
+  resolveMixStyle,
+  type StagePrefs,
+} from "../lib/options";
 import { OS_TEXT } from "../lib/platform";
 import { useSyncedPlayback } from "../lib/playback";
 import type { Song } from "../lib/useSong";
 import type { AppSettings, LyricColorMode, LyricStyle } from "../types";
 
-const HIDE_AFTER_MS = 2600;
+const HIDE_AFTER_MS = 2800;
 const STAGE_STYLES = STYLES.filter((s) => s.id !== "off");
 const COLOR_MODES = LYRIC_COLORS.filter((c) => c.id !== "custom") as { id: LyricColorMode; label: string }[];
 
 const SHORTCUTS: [keys: string[], action: string][] = [
   [["Space"], "Play or pause"],
   [["←", "→"], "Previous or next song"],
-  [["1", "to", "7"], "Lyric style"],
+  [["[", "]"], "Sync timing later or earlier"],
+  [["S"], "Lyric styles drawer"],
+  [["L"], "Light and lyrics popover"],
+  [["M"], "Mix mode on or off"],
+  [["1", "to", "9", "0"], "Switch lyric style"],
   [["F"], "Next font"],
   [["V"], "Next lyric colour"],
-  [["B"], "Next background"],
+  [["B"], "Auto / Dark / Cover Haze backdrop"],
   [["X"], "Next effect"],
   [["G"], "Edge glow on or off"],
   [["C"], "Chords on or off"],
   [["?"], "Show these shortcuts"],
-  [["Esc"], "Close full screen"],
+  [["Esc"], "Close panel or exit full screen"],
   [[OS_TEXT.fullScreenKey], "Open or close full screen"],
 ];
 
@@ -68,8 +82,11 @@ export function StageView({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
+  const lastVisibleStyle = useRef<Exclude<LyricStyle, "off">>(
+    settings.lyricStyle === "off" ? "thread" : settings.lyricStyle,
+  );
   const [awake, setAwake] = useState(true);
-  const [panel, setPanel] = useState<"look" | "keys" | null>(null);
+  const [panel, setPanel] = useState<"styles" | "light" | "keys" | null>(null);
   const { player, lines, lyricsKind } = song;
   const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
     song.np,
@@ -81,29 +98,64 @@ export function StageView({
     song.audioBandsRef,
   );
 
+  if (settings.lyricStyle !== "off") {
+    lastVisibleStyle.current = settings.lyricStyle;
+  }
+
+  const shouldAutoHide = player.playing && settings.hideControlsPlaying;
   const wake = useCallback(() => {
     setAwake(true);
     window.clearTimeout(timer.current);
+    if (!shouldAutoHide) return;
     timer.current = window.setTimeout(function rest() {
-      // Never take controls away from someone who is using them.
-      if (root.current?.querySelector(".stage-ui:hover, .stage-ui :focus-visible, .stage-panel")) {
+      if (root.current?.querySelector(".stage-ui:hover, .stage-ui :focus-visible, .stage-popover, .stage-panel")) {
         timer.current = window.setTimeout(rest, HIDE_AFTER_MS);
-      } else setAwake(false);
+      } else {
+        setAwake(false);
+      }
     }, HIDE_AFTER_MS);
-  }, []);
+  }, [shouldAutoHide]);
+
   useEffect(() => {
     wake();
     return () => window.clearTimeout(timer.current);
-  }, [wake]);
+  }, [wake, panel]);
+
+  const selectStyle = useCallback(
+    (style: LyricStyle) => {
+      if (style !== "off") lastVisibleStyle.current = style;
+      patch({ lyricStyle: style });
+    },
+    [patch],
+  );
+
+  const toggleLyricsHidden = useCallback(
+    (hide: boolean) => {
+      patch({ lyricStyle: hide ? "off" : lastVisibleStyle.current });
+    },
+    [patch],
+  );
+
+  const shiftSync = useCallback(
+    (deltaMs: number) => {
+      patch({ syncOffsetMs: Math.max(-5000, Math.min(5000, settings.syncOffsetMs + deltaMs)) });
+    },
+    [patch, settings.syncOffsetMs],
+  );
 
   useEffect(() => {
     const keys: Record<string, () => void> = {
       f: () => patch({ fontPack: nextId(FONTS, settings.fontPack) }),
       g: () => prefs.setEdgeGlow(!prefs.edgeGlow),
-      b: () => prefs.setBackdrop(nextId(BACKDROPS, prefs.backdrop)),
+      b: () => patch({ stageBackdropMode: nextId(STAGE_BACKDROPS, settings.stageBackdropMode) }),
       x: () => prefs.setEffect(nextId(EFFECTS, prefs.effect)),
       c: () => prefs.setChords(!prefs.chords),
+      m: () => patch({ mixMode: !settings.mixMode }),
+      s: () => setPanel((p) => (p === "styles" ? null : "styles")),
+      l: () => setPanel((p) => (p === "light" ? null : "light")),
       v: () => patch({ matchCoverColors: true, lyricColorMode: nextId(COLOR_MODES, settings.lyricColorMode) }),
+      "[": () => shiftSync(-500),
+      "]": () => shiftSync(500),
       "?": () => setPanel((p) => (p === "keys" ? null : "keys")),
       escape: () => (panel ? setPanel(null) : onClose()),
       " ": () => player.act("toggle"),
@@ -111,18 +163,19 @@ export function StageView({
       arrowright: () => player.act("next"),
     };
     keys.t = keys.v;
-    STAGE_STYLES.forEach((s, i) => (keys[i + 1] = () => patch({ lyricStyle: s.id as LyricStyle })));
+    STAGE_STYLES.slice(0, 10).forEach((s, i) => {
+      const key = i === 9 ? "0" : String(i + 1);
+      keys[key] = () => selectStyle(s.id);
+    });
 
     const onKey = (e: KeyboardEvent) => {
       wake();
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
-      // Space and arrows belong to a focused button or slider first.
-      const inControl = (e.target as HTMLElement).closest?.("button, input");
+      const inControl = (e.target as HTMLElement).closest?.("button, input, summary, label");
       if (inControl && (key === " " || key.startsWith("arrow"))) return;
       if (!keys[key]) return;
       e.preventDefault();
-      // A button clicked earlier would otherwise hold the controls on screen.
       if (inControl && !panel) (e.target as HTMLElement).blur();
       keys[key]();
     };
@@ -130,33 +183,59 @@ export function StageView({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const style: LyricStyle = settings.lyricStyle === "off" ? "sing" : settings.lyricStyle;
-  const look = { settings, patch };
+  const controlsVisible = awake || !shouldAutoHide || panel !== null;
+  const activeStyle: LyricStyle =
+    settings.lyricStyle === "off" ? "off" : resolveMixStyle(settings.lyricStyle, idx, settings.mixMode);
+  const activeStyleLabel =
+    settings.lyricStyle === "off"
+      ? "Light only"
+      : STYLES.find((s) => s.id === activeStyle)?.label ?? "Thread";
+  const syncText =
+    settings.syncOffsetMs === 0
+      ? "sync"
+      : `${settings.syncOffsetMs > 0 ? "+" : ""}${(settings.syncOffsetMs / 1000).toFixed(1)}s`;
+
+  const mode = settings.stageBackdropMode;
+  const showHaze = Boolean(player.art) && (mode === "haze" || (mode === "auto" && prefs.backdrop === "glass"));
+  const showMirror = Boolean(player.art) && mode === "auto" && prefs.backdrop === "mirror";
+  const showCanvasArt =
+    Boolean(player.art) && mode === "auto" && (prefs.backdrop === "halftone" || prefs.backdrop === "ascii");
+
   const vars = {
     ...lyricColorVars(settings, glowColors, idx),
-    "--stage-bg-opacity": settings.stageBgOpacity,
+    "--stage-bg-opacity": mode === "haze" ? settings.stageBgOpacity : Math.min(1, settings.stageBgOpacity),
+    "--art-blur": `${settings.artBlur}px`,
+    "--art-brightness": String(settings.artBrightness),
+    "--art-saturate": String(settings.artSaturation),
+    "--art-contrast": String(settings.artContrast),
+    "--art-vignette": String(settings.artVignette),
+    "--art-scale": String(settings.artScale),
+    "--art-card-opacity": String(settings.artCardOpacity),
   } as CSSProperties;
+
+  const cardVisible = settings.showCoverCard && Boolean(player.art) && activeStyle !== "vinyl" && activeStyle !== "film";
+  const cardSide = settings.artPosition === "behind" && (settings.lyricAlign === "left" || activeStyle === "thread")
+    ? "right"
+    : settings.artPosition;
 
   return (
     <div
       ref={root}
-      className={`stage-blackout ${lyricColorClass(settings)}${awake ? " is-awake" : ""}${view.reduceMotion ? " still" : ""}`}
+      className={`stage-blackout ${lyricColorClass(settings)} backdrop-${mode}${controlsVisible ? " is-awake" : ""}${view.reduceMotion ? " still" : ""}`}
       style={vars}
       onMouseMove={wake}
-      onClick={wake}
+      onClick={(e) => {
+        wake();
+        if (panel && e.target === e.currentTarget) setPanel(null);
+      }}
     >
-      {player.art && prefs.backdrop === "glass" && (
-        <>
-          <div className="stage-bg-art" aria-hidden="true">
-            <img key={player.art} src={player.art} alt="" />
-            <div className="stage-bg-scrim" />
-          </div>
-          <div className={`stage-glass-panel${style === "thread" ? " is-right" : ""}`} aria-hidden="true">
-            <img src={player.art} alt="" />
-          </div>
-        </>
+      {showHaze && player.art && (
+        <div className={`stage-haze-bg${mode === "haze" ? " is-lush" : " is-subtle"}`} aria-hidden="true">
+          <img key={player.art} src={player.art} alt="" />
+          <div className="stage-haze-scrim" />
+        </div>
       )}
-      {player.art && prefs.backdrop === "mirror" && (
+      {showMirror && player.art && (
         <div className="stage-mirror-bg" aria-hidden="true">
           <img className="m-side m-left" src={player.art} alt="" />
           <img className="m-center" src={player.art} alt="" />
@@ -164,21 +243,43 @@ export function StageView({
           <div className="stage-mirror-scrim" />
         </div>
       )}
-      {player.art && (prefs.backdrop === "halftone" || prefs.backdrop === "ascii") && (
+      {showCanvasArt && player.art && (
         <ArtCanvasBackdrop
           src={player.art}
-          mode={prefs.backdrop}
+          mode={prefs.backdrop as "halftone" | "ascii"}
           accentA={glowColors[0]}
           accentB={glowColors[1]}
           opacity={settings.stageBgOpacity}
         />
       )}
-      <StageEffects
-        texture={prefs.effect}
-        accent={glowColors[0]}
-        active={!view.reduceMotion && !settings.gameModeLowGpu}
-        audioBandsRef={song.audioBandsRef}
-      />
+
+      {cardVisible && player.art && (
+        <div
+          className={`stage-glass-panel card-${settings.coverCardStyle} pos-${cardSide}${settings.artSpin && player.playing ? " is-spin" : ""}${player.playing ? " is-playing" : ""}`}
+          aria-hidden="true"
+        >
+          {settings.coverCardStyle === "sleeve" && (
+            <div className="sgp-vinyl" aria-hidden="true">
+              <div className="sgp-vinyl-label" style={{ backgroundImage: `url("${player.art}")` }}>
+                <i />
+              </div>
+            </div>
+          )}
+          <div className="sgp-cover">
+            <img src={player.art} alt="" />
+          </div>
+        </div>
+      )}
+
+      {prefs.effect !== "none" && (
+        <StageEffects
+          texture={prefs.effect}
+          accent={glowColors[0]}
+          active={!view.reduceMotion && !settings.gameModeLowGpu}
+          audioBandsRef={song.audioBandsRef}
+        />
+      )}
+
       {prefs.edgeGlow && (
         <Glow
           colors={glowColors}
@@ -186,31 +287,48 @@ export function StageView({
           size={settings.glowSize}
           power={settings.glowPower}
           opacity={settings.opacity}
-          restOpacity={Math.max(player.playing ? 1 : 0.4, restOpacity)}
+          edgeBarOpacity={settings.edgeBarOpacity}
+          restOpacity={Math.max(player.playing ? 1 : 0.45, restOpacity)}
           lowGpu={settings.gameModeLowGpu}
           reduceMotion={view.reduceMotion}
           rotate={settings.rotateGlow}
           mode={settings.glowMode}
+          preset={settings.glowPreset}
           motionSpeed={settings.motionSpeed}
           spread={settings.glowSpread}
           beatReact={settings.beatReact}
           cornerGlow={settings.cornerGlow}
         />
       )}
-      <div className={`stage-orb-aura${player.playing ? " is-playing" : ""}`} aria-hidden="true" />
 
-      <div className="stage-canvas">
-        {lines.length > 0 ? (
+      {mode !== "dark" && (
+        <div className={`stage-orb-aura${player.playing ? " is-playing" : ""}`} aria-hidden="true" />
+      )}
+
+      <div
+        className={`stage-canvas${panel === "styles" ? " has-drawer" : ""}${activeStyle === "film" ? " is-film" : ""}${cardVisible && cardSide === "left" ? " has-art-left" : ""}${cardVisible && cardSide === "right" ? " has-art-right" : ""}`}
+        onClick={() => {
+          if (panel) setPanel(null);
+        }}
+      >
+        {settings.lyricStyle === "off" ? null : lines.length > 0 ? (
           <Lyrics
             lines={lines}
             index={idx}
             sung={sung}
             wordProgress={wordProgress}
-            style={style}
+            style={settings.lyricStyle}
             fontPack={settings.fontPack}
-            scale={Math.max(1, settings.lyricSize * 1.15)}
-            position={style === "thread" ? "bottom" : "center"}
+            scale={Math.max(0.6, settings.lyricSize * 1.12)}
+            position={settings.lyricStyle === "thread" ? "bottom" : "center"}
             accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}
+            accentSecondary={settings.matchCoverColors ? (glowColors[1] ?? glowColors[0]) : settings.lyricColorSecondary}
+            artUrl={player.art}
+            title={player.title}
+            artist={player.artist}
+            playing={player.playing}
+            align={settings.lyricAlign}
+            mixMode={settings.mixMode}
           />
         ) : (
           <div className="stage-empty" role="status">
@@ -237,32 +355,11 @@ export function StageView({
         )}
       </div>
 
-      <header className="stage-ui stage-top">
-        {player.title ? (
-          <div className="player-song">
-            <Cover art={player.art} />
-            <div>
-              <strong>{player.title}</strong>
-              <span>{player.artist || "Unknown artist"}</span>
-            </div>
-          </div>
-        ) : (
-          <span />
-        )}
-        <div className="stage-actions">
-          <Button
-            kind="quiet"
-            icon="help"
-            aria-label="Shortcuts"
-            title="Shortcuts (?)"
-            aria-expanded={panel === "keys"}
-            onClick={() => setPanel(panel === "keys" ? null : "keys")}
-          />
-          <Button icon="close" title="Esc" onClick={() => onClose()}>
-            Close
-          </Button>
+      {settings.mixMode && settings.lyricStyle !== "off" && (
+        <div className="stage-ui stage-mix-pill" aria-live="polite">
+          Mix · {activeStyleLabel}
         </div>
-      </header>
+      )}
 
       {prefs.chords && (
         <aside className="stage-chords" aria-label="Guitar chords">
@@ -277,47 +374,128 @@ export function StageView({
         </aside>
       )}
 
-      {panel && (
-        <aside className="stage-panel" aria-label={panel === "look" ? "Appearance" : "Shortcuts"}>
+      {panel === "styles" && (
+        <StyleDrawer
+          settings={settings}
+          patch={patch}
+          activeStyle={activeStyle}
+          onSelectStyle={selectStyle}
+          onClose={() => setPanel(null)}
+        />
+      )}
+
+      {panel === "light" && (
+        <LightPopover
+          settings={settings}
+          patch={patch}
+          prefs={prefs}
+          artColors={song.artColors}
+          activeStyle={activeStyle}
+          onOpenStyles={() => setPanel("styles")}
+          onOpenKeys={() => setPanel("keys")}
+          onToggleLyricsHidden={toggleLyricsHidden}
+          onClose={() => setPanel(null)}
+        />
+      )}
+
+      {panel === "keys" && (
+        <aside className="stage-panel stage-keys-popover" aria-label="Shortcuts">
           <div className="stage-panel-head">
-            <h1>{panel === "look" ? "Appearance" : "Shortcuts"}</h1>
-            <Button kind="quiet" icon="close" aria-label="Close panel" onClick={() => setPanel(null)} />
+            <h1>Shortcuts</h1>
+            <Button kind="quiet" icon="close" aria-label="Close shortcuts" onClick={() => setPanel(null)} />
           </div>
-          {panel === "keys" ? (
-            <ShortcutList />
-          ) : (
-            <>
-              <Group title="Style">
-                <StyleChoice {...look} fullScreen />
-              </Group>
-              <Group title="Font">
-                <FontChoice {...look} />
-                <SizeSlider {...look} />
-              </Group>
-              <Group title="Lyric colour">
-                <LyricColorChoice {...look} />
-              </Group>
-              <Group title="Glow">
-                <GlowModeChoice {...look} />
-                <PaletteChoice {...look} artColors={song.artColors} />
-              </Group>
-              <BackdropGroups {...look} prefs={prefs} />
-            </>
-          )}
+          <ShortcutList />
         </aside>
       )}
 
-      <footer className="stage-ui stage-bar">
-        <PlayButtons player={player} />
-        <Progress player={player} />
-        <Timing offsetMs={settings.syncOffsetMs} onChange={(syncOffsetMs) => patch({ syncOffsetMs })} />
-        <Button
-          icon="settings"
-          aria-expanded={panel === "look"}
-          onClick={() => setPanel(panel === "look" ? null : "look")}
-        >
-          Appearance
-        </Button>
+      <footer className="stage-ui stage-dock" aria-label="Playback controls">
+        <div className="dock-track">
+          <Cover art={player.art} />
+          <div className="dock-meta">
+            <strong>{player.title || "Nothing playing"}</strong>
+            <span>{player.artist || (player.title ? "Unknown artist" : OS_TEXT.players)}</span>
+          </div>
+        </div>
+
+        <div className="dock-transport">
+          <PlayButtons player={player} />
+          <Progress player={player} />
+        </div>
+
+        <div className="dock-tools">
+          <div className="dock-sync" role="group" aria-label="Lyric sync">
+            <button
+              type="button"
+              className="dock-sync-step"
+              title="Lyrics later ([)"
+              aria-label="Delay lyrics by half a second"
+              onClick={() => shiftSync(-500)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className={`dock-sync-mid${settings.syncOffsetMs !== 0 ? " is-shifted" : ""}`}
+              title={settings.syncOffsetMs !== 0 ? "Reset lyric sync to 0s" : "Lyric sync"}
+              onClick={() => patch({ syncOffsetMs: 0 })}
+            >
+              {syncText}
+            </button>
+            <button
+              type="button"
+              className="dock-sync-step"
+              title="Lyrics earlier (])"
+              aria-label="Advance lyrics by half a second"
+              onClick={() => shiftSync(500)}
+            >
+              +
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`dock-pill${panel === "styles" ? " is-active" : ""}`}
+            aria-expanded={panel === "styles"}
+            title="Lyric styles (S)"
+            onClick={() => setPanel(panel === "styles" ? null : "styles")}
+          >
+            <Icon name="lyrics" size={15} />
+            <span>{activeStyleLabel}</span>
+            {settings.mixMode && settings.lyricStyle !== "off" && <i className="dock-mix-dot" aria-hidden="true" />}
+          </button>
+
+          <button
+            type="button"
+            className={`dock-icon-btn${prefs.chords ? " is-active" : ""}`}
+            aria-pressed={prefs.chords}
+            aria-label="Toggle guitar chords"
+            title="Chords (C)"
+            onClick={() => prefs.setChords(!prefs.chords)}
+          >
+            <Icon name="song" size={16} />
+          </button>
+
+          <button
+            type="button"
+            className={`dock-icon-btn${panel === "light" ? " is-active" : ""}`}
+            aria-expanded={panel === "light"}
+            aria-label="Light and lyrics"
+            title="Light and lyrics (L)"
+            onClick={() => setPanel(panel === "light" ? null : "light")}
+          >
+            <Icon name="settings" size={16} />
+          </button>
+
+          <button
+            type="button"
+            className="dock-icon-btn dock-close"
+            aria-label="Close full screen"
+            title="Close full screen (Esc)"
+            onClick={() => onClose()}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
       </footer>
     </div>
   );

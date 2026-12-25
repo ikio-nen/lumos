@@ -57,6 +57,12 @@ export function SettingsPanel({
           checked={settings.alwaysOnTop}
           onChange={(alwaysOnTop) => patch({ alwaysOnTop })}
         />
+        <Switch
+          label="Show exit button when cursor moves"
+          hint="Fades in at the top center while moving the mouse, away from window close buttons."
+          checked={settings.showExitButton}
+          onChange={(showExitButton) => patch({ showExitButton })}
+        />
       </Group>
 
       <Group title="Computer">

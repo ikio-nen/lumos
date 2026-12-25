@@ -1,12 +1,29 @@
 export type LyricStyle =
-  | "sing"
   | "thread"
+  | "sing"
   | "poster"
+  | "flash"
+  | "neon"
+  | "vinyl"
+  | "scroll"
+  | "cutout"
+  | "film"
+  | "drop"
   | "monolith"
   | "constellation"
   | "stack"
   | "convo"
   | "off";
+export type GlowPreset = "thin" | "medium" | "thick";
+export type StageBackdropMode = "auto" | "dark" | "haze";
+export type LyricAlign = "left" | "center";
+export type CoverCardStyle = "rounded" | "square" | "circle" | "sleeve" | "frameless";
+export type ArtPosition = "behind" | "right" | "left";
+export const GLOW_PRESET_SIZES: Record<GlowPreset, number> = {
+  thin: 10,
+  medium: 18,
+  thick: 30,
+};
 export type LyricPosition =
   | "top-left"
   | "top"
@@ -27,11 +44,14 @@ export interface AudioBands {
   mid: number;
   treble: number;
   beat: number;
+  bpm?: number;
+  waveform?: number[];
 }
 
 export interface AppSettings {
   settingsVersion: number;
   opacity: number;
+  edgeBarOpacity: number;
   glowSize: number;
   glowPower: number;
   lyricStyle: LyricStyle;
@@ -41,6 +61,7 @@ export interface AppSettings {
   palette: string;
   alwaysOnTop: boolean;
   clickThrough: boolean;
+  showExitButton: boolean;
   showChip: boolean;
   ambientIdle: boolean;
   gameModeLowGpu: boolean;
@@ -56,6 +77,17 @@ export interface AppSettings {
   syncOffsetMs: number;
   monitorIndex: number;
   stageBgOpacity: number;
+  artBlur: number;
+  artBrightness: number;
+  artSaturation: number;
+  artContrast: number;
+  artVignette: number;
+  showCoverCard: boolean;
+  coverCardStyle: CoverCardStyle;
+  artScale: number;
+  artCardOpacity: number;
+  artPosition: ArtPosition;
+  artSpin: boolean;
   rotateGlow: boolean;
   lyricColorMode: LyricColorMode;
   customRim: boolean;
@@ -67,6 +99,11 @@ export interface AppSettings {
   glowSpread: number;
   beatReact: number;
   cornerGlow: boolean;
+  mixMode: boolean;
+  glowPreset: GlowPreset;
+  stageBackdropMode: StageBackdropMode;
+  lyricAlign: LyricAlign;
+  hideControlsPlaying: boolean;
 }
 
 export const SETTINGS_VERSION = 2;
@@ -74,7 +111,8 @@ export const SETTINGS_VERSION = 2;
 export const DEFAULT_SETTINGS: AppSettings = {
   settingsVersion: SETTINGS_VERSION,
   opacity: 0.72,
-  glowSize: 10,
+  edgeBarOpacity: 0.2,
+  glowSize: 18,
   glowPower: 0.75,
   lyricStyle: "sing",
   fontPack: "auto",
@@ -83,6 +121,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   palette: "from the art",
   alwaysOnTop: true,
   clickThrough: true,
+  showExitButton: true,
   showChip: false,
   ambientIdle: false,
   gameModeLowGpu: false,
@@ -98,6 +137,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   syncOffsetMs: 0,
   monitorIndex: 0,
   stageBgOpacity: 0.78,
+  artBlur: 28,
+  artBrightness: 0.55,
+  artSaturation: 1.35,
+  artContrast: 1.05,
+  artVignette: 0.65,
+  showCoverCard: false,
+  coverCardStyle: "rounded",
+  artScale: 1.0,
+  artCardOpacity: 0.78,
+  artPosition: "behind",
+  artSpin: false,
   rotateGlow: true,
   lyricColorMode: "tint",
   customRim: false,
@@ -109,6 +159,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   glowSpread: 1.1,
   beatReact: 1.0,
   cornerGlow: true,
+  mixMode: false,
+  glowPreset: "medium",
+  stageBackdropMode: "auto",
+  lyricAlign: "center",
+  hideControlsPlaying: true,
 };
 
 const PRESET_ALIASES: Record<string, string> = {
@@ -135,6 +190,54 @@ export function migrateSettings(raw: Partial<AppSettings>): AppSettings {
   if (raw.lyricStyle && STYLE_ALIASES[raw.lyricStyle as string]) {
     merged.lyricStyle = STYLE_ALIASES[raw.lyricStyle as string];
   }
+  if (!["thin", "medium", "thick"].includes(merged.glowPreset)) {
+    merged.glowPreset = DEFAULT_SETTINGS.glowPreset;
+  }
+  if (!["auto", "dark", "haze"].includes(merged.stageBackdropMode)) {
+    merged.stageBackdropMode = DEFAULT_SETTINGS.stageBackdropMode;
+  }
+  if (!["left", "center"].includes(merged.lyricAlign)) {
+    merged.lyricAlign = DEFAULT_SETTINGS.lyricAlign;
+  }
+  merged.artBlur = Math.max(0, Math.min(80, Number.isFinite(merged.artBlur) ? merged.artBlur : DEFAULT_SETTINGS.artBlur));
+  merged.artBrightness = Math.max(
+    0.1,
+    Math.min(1.2, Number.isFinite(merged.artBrightness) ? merged.artBrightness : DEFAULT_SETTINGS.artBrightness),
+  );
+  merged.artSaturation = Math.max(
+    0.5,
+    Math.min(2.2, Number.isFinite(merged.artSaturation) ? merged.artSaturation : DEFAULT_SETTINGS.artSaturation),
+  );
+  merged.artContrast = Math.max(
+    0.6,
+    Math.min(1.6, Number.isFinite(merged.artContrast) ? merged.artContrast : DEFAULT_SETTINGS.artContrast),
+  );
+  merged.artVignette = Math.max(
+    0,
+    Math.min(1, Number.isFinite(merged.artVignette) ? merged.artVignette : DEFAULT_SETTINGS.artVignette),
+  );
+  merged.artScale = Math.max(
+    0.5,
+    Math.min(1.8, Number.isFinite(merged.artScale) ? merged.artScale : DEFAULT_SETTINGS.artScale),
+  );
+  merged.artCardOpacity = Math.max(
+    0.15,
+    Math.min(1, Number.isFinite(merged.artCardOpacity) ? merged.artCardOpacity : DEFAULT_SETTINGS.artCardOpacity),
+  );
+  if (!["rounded", "square", "circle", "sleeve", "frameless"].includes(merged.coverCardStyle)) {
+    merged.coverCardStyle = DEFAULT_SETTINGS.coverCardStyle;
+  }
+  if (!["behind", "right", "left"].includes(merged.artPosition)) {
+    merged.artPosition = DEFAULT_SETTINGS.artPosition;
+  }
+  merged.stageBgOpacity = Math.max(
+    0,
+    Math.min(1, Number.isFinite(merged.stageBgOpacity) ? merged.stageBgOpacity : DEFAULT_SETTINGS.stageBgOpacity),
+  );
+  merged.edgeBarOpacity = Math.max(
+    0,
+    Math.min(1, Number.isFinite(merged.edgeBarOpacity) ? merged.edgeBarOpacity : DEFAULT_SETTINGS.edgeBarOpacity),
+  );
   if (ver < SETTINGS_VERSION) {
     merged.opacity = Math.min(merged.opacity, 0.72);
     merged.glowSize = Math.max(4, Math.min(18, Math.round(merged.glowSize / 2)));

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { AppSettings, AudioBands, NowPlayingPayload } from "../types";
 import { lineAt, wordsAt, type Line } from "./lrc";
 
-export const ZERO_BANDS: AudioBands = { level: 0, bass: 0, mid: 0, treble: 0, beat: 0 };
+export const ZERO_BANDS: AudioBands = { level: 0, bass: 0, mid: 0, treble: 0, beat: 0, bpm: 0, waveform: [] };
 
 export type LocalTrackEvent = {
   title: string;
@@ -107,26 +107,30 @@ export function useSyncedPlayback(
       }
 
       const react = Math.max(0, Math.min(1.5, s.beatReact ?? 1));
-      const modulate = isPlaying && !s.reduceMotion && !s.gameModeLowGpu;
       const b = audioBandsRef?.current;
       const rawLvl = b ? b.level : audioLevelRef.current;
+      // Modulate whenever music is playing OR real system audio is audible (keeps edge glow synced even if SMTC lags).
+      const audible = rawLvl > 0.06 || (b?.bass ?? 0) > 0.08;
+      const modulate = (isPlaying || audible) && !s.reduceMotion && !s.gameModeLowGpu;
       const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
-      const targetLvl = modulate ? clamp01(rawLvl * react) : 0.32;
-      const targetBass = modulate ? clamp01((b ? b.bass : rawLvl) * react) : 0.28;
-      const targetMid = modulate ? clamp01((b ? b.mid : rawLvl * 0.85) * react) : 0.25;
-      const targetTreble = modulate ? clamp01((b ? b.treble : rawLvl * 0.7) * react) : 0.2;
-      const targetBeat = modulate ? clamp01((b ? b.beat : rawLvl > 0.7 ? rawLvl : 0) * react) : 0;
+      const rawBass = b ? b.bass : rawLvl;
+      const rawBeat = b ? b.beat : rawLvl > 0.55 ? rawLvl : 0;
+      const targetLvl = modulate ? clamp01((rawLvl * 0.45 + rawBass * 0.55 + rawBeat * 0.35) * react) : 0.28;
+      const targetBass = modulate ? clamp01(rawBass * react) : 0.22;
+      const targetMid = modulate ? clamp01((b ? b.mid : rawLvl * 0.85) * react) : 0.22;
+      const targetTreble = modulate ? clamp01((b ? b.treble : rawLvl * 0.7) * react) : 0.18;
+      const targetBeat = modulate ? clamp01(rawBeat * Math.max(0.85, react)) : 0;
 
       const step = (cur: number, target: number, atk: number, rel: number) => {
         const tau = target > cur ? atk : rel;
         return cur + (target - cur) * (1 - Math.exp(-dtSec / tau));
       };
-      smoothLvl = step(smoothLvl, targetLvl, 0.055, 0.26);
-      smoothBass = step(smoothBass, targetBass, 0.045, 0.24);
-      smoothMid = step(smoothMid, targetMid, 0.06, 0.25);
-      smoothTreble = step(smoothTreble, targetTreble, 0.04, 0.2);
-      smoothBeat = step(smoothBeat, targetBeat, 0.025, 0.18);
+      smoothLvl = step(smoothLvl, targetLvl, 0.03, 0.22);
+      smoothBass = step(smoothBass, targetBass, 0.025, 0.2);
+      smoothMid = step(smoothMid, targetMid, 0.045, 0.22);
+      smoothTreble = step(smoothTreble, targetTreble, 0.035, 0.18);
+      smoothBeat = step(smoothBeat, targetBeat, 0.018, 0.17);
 
       const el = rootRef.current;
       if (el) {
@@ -159,6 +163,7 @@ export function useSyncedPlayback(
         const span = Math.max(0.12, nextT - w.t);
         wp = Math.max(0, Math.min(1, (t - w.t) / span));
       }
+      if (el) el.style.setProperty("--wp", wp.toFixed(3));
       const rounded = Math.round(wp * 20) / 20;
       if (rounded !== lastProg) {
         lastProg = rounded;

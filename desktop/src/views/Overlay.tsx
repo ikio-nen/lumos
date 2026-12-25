@@ -21,9 +21,12 @@ export function OverlayView() {
   const [artEdgeColors, setArtEdgeColors] = useState<string[] | null>(null);
   const [cleanArtUrl, setCleanArtUrl] = useState<string | null>(null);
   const [localOverride, setLocalOverride] = useState<LocalTrackEvent | null>(null);
+  const [cursorAwake, setCursorAwake] = useState(false);
+  const [exitHovered, setExitHovered] = useState(false);
   const audioLevelRef = useRef(0.0);
   const audioBandsRef = useRef<AudioBands>({ ...ZERO_BANDS });
   const lastLookupKey = useRef("");
+  const cursorTimerRef = useRef(0);
 
   useEffect(() => {
     const unlistenLevel = listen<number>("audio-level", (e) => {
@@ -121,6 +124,31 @@ export function OverlayView() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    if (!settings.showExitButton) {
+      setCursorAwake(false);
+      setExitHovered(false);
+      window.clearTimeout(cursorTimerRef.current);
+      return;
+    }
+    const wake = () => {
+      setCursorAwake(true);
+      window.clearTimeout(cursorTimerRef.current);
+      cursorTimerRef.current = window.setTimeout(() => setCursorAwake(false), 2400);
+    };
+    window.addEventListener("mousemove", wake, { passive: true });
+    window.addEventListener("pointermove", wake, { passive: true });
+    const unlistenCursor = listen<boolean>("overlay-cursor", (e) => {
+      if (e.payload) wake();
+    });
+    return () => {
+      window.clearTimeout(cursorTimerRef.current);
+      window.removeEventListener("mousemove", wake);
+      window.removeEventListener("pointermove", wake);
+      void unlistenCursor.then((f) => f());
+    };
+  }, [settings.showExitButton]);
+
   const { glowColors, edgeColors } = glowFor(settings, artColors, artEdgeColors);
 
   const activeTitle =
@@ -144,17 +172,33 @@ export function OverlayView() {
           Click-through is off. Press Ctrl+Shift+L to click through, or Esc to hide.
         </div>
       )}
+      {settings.showExitButton && (
+        <button
+          type="button"
+          className={`overlay-exit-pill${cursorAwake || exitHovered ? " is-visible" : ""}`}
+          aria-label="Exit overlay"
+          title="Hide overlay (Ctrl+Shift+B to show again)"
+          onMouseEnter={() => setExitHovered(true)}
+          onMouseLeave={() => setExitHovered(false)}
+          onClick={() => void invoke("set_overlay_visible", { visible: false }).catch(() => {})}
+        >
+          <span aria-hidden="true">×</span>
+          <span>Exit overlay</span>
+        </button>
+      )}
       <Glow
         colors={glowColors}
         edgeColors={edgeColors}
         size={settings.glowSize}
         power={settings.glowPower}
         opacity={settings.opacity}
+        edgeBarOpacity={settings.edgeBarOpacity}
         restOpacity={restOpacity}
         lowGpu={settings.gameModeLowGpu}
         reduceMotion={settings.reduceMotion}
         rotate={settings.rotateGlow}
         mode={settings.glowMode}
+        preset={settings.glowPreset}
         motionSpeed={settings.motionSpeed}
         spread={settings.glowSpread}
         beatReact={settings.beatReact}
@@ -173,6 +217,13 @@ export function OverlayView() {
             position={settings.lyricPosition}
             meta={meta}
             accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}
+            accentSecondary={settings.matchCoverColors ? glowColors[1] : settings.lyricColorSecondary}
+            artUrl={localOverride?.artUrl || cleanArtUrl || np?.thumbnailDataUrl || null}
+            title={activeTitle || undefined}
+            artist={activeArtist || undefined}
+            playing={Boolean(localOverride ? localOverride.playing : np?.playing)}
+            align={settings.lyricAlign}
+            mixMode={settings.mixMode}
           />
         )}
       </div>

@@ -1,7 +1,21 @@
 // Appearance choices shared by the Controls window and the full-screen Appearance panel.
-import { BACKDROPS, EFFECTS, FONTS, GLOW_MODES, LYRIC_COLORS, PALETTES, STYLES, type StagePrefs } from "../lib/options";
+import {
+  ART_POSITIONS,
+  BACKDROPS,
+  COVER_CARD_STYLES,
+  EFFECTS,
+  FONTS,
+  GLOW_MODES,
+  GLOW_PRESETS,
+  LYRIC_ALIGNS,
+  LYRIC_COLORS,
+  PALETTES,
+  STAGE_BACKDROPS,
+  STYLES,
+  type StagePrefs,
+} from "../lib/options";
 import { PRESETS } from "../lib/palette";
-import type { AppSettings, LyricStyle } from "../types";
+import { GLOW_PRESET_SIZES, type AppSettings, type LyricStyle } from "../types";
 import { Choice, ColorPicker, Group, Icon, Slider, Switch } from "./ui";
 
 type Props = { settings: AppSettings; patch: (change: Partial<AppSettings>) => void };
@@ -121,21 +135,161 @@ export function PaletteChoice({ settings, patch, artColors }: Props & { artColor
   );
 }
 
+export function GlowPresetChoice({ settings, patch }: Props) {
+  return (
+    <Choice
+      label="Glow size"
+      options={GLOW_PRESETS}
+      value={settings.glowPreset}
+      onChange={(glowPreset) => patch({ glowPreset, glowSize: GLOW_PRESET_SIZES[glowPreset] })}
+    />
+  );
+}
+
+export function MixModeSwitch({ settings, patch }: Props) {
+  return (
+    <Switch
+      label="Mix: a new style every few lines"
+      checked={settings.mixMode}
+      onChange={(mixMode) => patch({ mixMode })}
+    />
+  );
+}
+
+export function LyricAlignChoice({ settings, patch }: Props) {
+  return (
+    <Choice
+      label="Alignment"
+      options={LYRIC_ALIGNS}
+      value={settings.lyricAlign}
+      onChange={(lyricAlign) => patch({ lyricAlign })}
+    />
+  );
+}
+
+export function BackdropModeChoice({ settings, patch }: Props) {
+  return (
+    <Choice
+      label="Stage backdrop"
+      options={STAGE_BACKDROPS}
+      value={settings.stageBackdropMode}
+      onChange={(stageBackdropMode) => patch({ stageBackdropMode })}
+    />
+  );
+}
+
 export function BackdropGroups({ settings, patch, prefs }: Props & { prefs: StagePrefs }) {
+  const artDisabled = prefs.backdrop === "off" && settings.stageBackdropMode !== "haze";
   return (
     <>
-      <Group title="Background">
+      <Group title="Album art & background">
         <Choice label="Background" look="tiles is-wide" options={BACKDROPS} value={prefs.backdrop} onChange={prefs.setBackdrop} />
         <Slider
           label="Artwork opacity"
           min={0}
           max={1}
           step={0.02}
-          disabled={prefs.backdrop === "off"}
+          disabled={artDisabled}
           value={settings.stageBgOpacity}
           text={percent(settings.stageBgOpacity)}
           onChange={(stageBgOpacity) => patch({ stageBgOpacity })}
         />
+        <Slider
+          label="Artwork blur"
+          min={0}
+          max={80}
+          step={2}
+          disabled={artDisabled}
+          value={settings.artBlur}
+          text={`${Math.round(settings.artBlur)}px`}
+          onChange={(artBlur) => patch({ artBlur })}
+        />
+        <Slider
+          label="Artwork brightness"
+          min={0.1}
+          max={1.2}
+          step={0.05}
+          disabled={artDisabled}
+          value={settings.artBrightness}
+          text={percent(settings.artBrightness)}
+          onChange={(artBrightness) => patch({ artBrightness })}
+        />
+        <Slider
+          label="Artwork colour"
+          min={0.5}
+          max={2.2}
+          step={0.05}
+          disabled={artDisabled}
+          value={settings.artSaturation}
+          text={percent(settings.artSaturation)}
+          onChange={(artSaturation) => patch({ artSaturation })}
+        />
+        <Slider
+          label="Artwork contrast"
+          min={0.6}
+          max={1.6}
+          step={0.05}
+          disabled={artDisabled}
+          value={settings.artContrast}
+          text={percent(settings.artContrast)}
+          onChange={(artContrast) => patch({ artContrast })}
+        />
+        <Slider
+          label="Edge vignette"
+          min={0}
+          max={1}
+          step={0.05}
+          disabled={artDisabled}
+          value={settings.artVignette}
+          text={percent(settings.artVignette)}
+          onChange={(artVignette) => patch({ artVignette })}
+        />
+      </Group>
+      <Group title="Floating cover card">
+        <Switch
+          label="Show cover card in full screen"
+          checked={settings.showCoverCard}
+          onChange={(showCoverCard) => patch({ showCoverCard })}
+        />
+        {settings.showCoverCard && (
+          <>
+            <Choice
+              label="Card style"
+              options={COVER_CARD_STYLES}
+              value={settings.coverCardStyle}
+              onChange={(coverCardStyle) => patch({ coverCardStyle })}
+            />
+            <Choice
+              label="Card position"
+              options={ART_POSITIONS}
+              value={settings.artPosition}
+              onChange={(artPosition) => patch({ artPosition })}
+            />
+            <Slider
+              label="Card size"
+              min={0.5}
+              max={1.8}
+              step={0.05}
+              value={settings.artScale}
+              text={percent(settings.artScale)}
+              onChange={(artScale) => patch({ artScale })}
+            />
+            <Slider
+              label="Card opacity"
+              min={0.15}
+              max={1}
+              step={0.05}
+              value={settings.artCardOpacity}
+              text={percent(settings.artCardOpacity)}
+              onChange={(artCardOpacity) => patch({ artCardOpacity })}
+            />
+            <Switch
+              label="Spin cover while playing"
+              checked={settings.artSpin}
+              onChange={(artSpin) => patch({ artSpin })}
+            />
+          </>
+        )}
       </Group>
       <Group title="Effect">
         <Choice label="Effect" options={EFFECTS} value={prefs.effect} onChange={prefs.setEffect} />

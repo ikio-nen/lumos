@@ -1,14 +1,41 @@
-// Word-by-word synced lyrics overlay: Sing, Thread, Poster, Monolith, Constellation, Stack, Convo.
+// Word-by-word synced lyrics overlay:
+// Thread, Sing, Poster, Flash, Neon, Vinyl, Monolith, Constellation, Stack, Convo.
 // Word lighting uses opacity, blur, and a spring scale — no hard gradient wipe.
 // MIT License — Lumos (derived from VedSoni-dev/backlit)
-import type { CSSProperties } from "react";
+import { useCallback, useEffect, useRef, type CSSProperties } from "react";
 import type { Line } from "../lib/lrc";
-import type { FontPack, LyricPosition, LyricStyle } from "../types";
+import { resolveMixStyle } from "../lib/options";
+import type { FontPack, LyricAlign, LyricPosition, LyricStyle } from "../types";
+
+import { Lyrics as BacklitLyrics, type StyleId as BacklitStyleId } from "./BacklitLyrics";
+
+function contrastInk(hex: string): string {
+  const clean = hex.replace("#", "").trim();
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return "#ffffff";
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.68 ? "#111116" : "#ffffff";
+}
+
+const BACKLIT_STYLES = new Set<string>([
+  "thread",
+  "sing",
+  "poster",
+  "flash",
+  "neon",
+  "vinyl",
+  "scroll",
+  "cutout",
+  "film",
+  "drop",
+]);
 
 function resolveFontPack(style: LyricStyle, pack: FontPack): Exclude<FontPack, "auto"> {
   if (pack !== "auto") return pack;
-  if (style === "poster") return "poster";
-  if (style === "thread") return "mono";
+  if (style === "poster" || style === "flash") return "poster";
   return "calm";
 }
 
@@ -41,6 +68,13 @@ export function Lyrics({
   position,
   meta,
   accent,
+  accentSecondary,
+  artUrl,
+  title,
+  artist,
+  playing = true,
+  align,
+  mixMode = false,
 }: {
   lines: Line[];
   index: number;
@@ -52,22 +86,101 @@ export function Lyrics({
   position: LyricPosition;
   meta?: string;
   accent?: string;
+  accentSecondary?: string;
+  artUrl?: string | null;
+  title?: string;
+  artist?: string;
+  playing?: boolean;
+  align?: LyricAlign;
+  mixMode?: boolean;
 }) {
+  const lineStartRef = useRef<{ idx: number; baseT: number; perf: number }>({
+    idx: -1,
+    baseT: 0,
+    perf: typeof performance !== "undefined" ? performance.now() : 0,
+  });
+
+  useEffect(() => {
+    const baseT = index >= 0 ? (lines[index]?.t ?? 0) : 0;
+    if (lineStartRef.current.idx !== index) {
+      lineStartRef.current = { idx: index, baseT, perf: performance.now() };
+    }
+  }, [index, lines]);
+
+  const nowFn = useCallback(() => {
+    const anchor = lineStartRef.current;
+    if (index < 0) return 0;
+    const elapsed = playing ? Math.max(0, (performance.now() - anchor.perf) / 1000) : 0;
+    return anchor.baseT + elapsed;
+  }, [index, playing]);
+
   if (style === "off" || !lines.length) return null;
 
+  const activeStyle = resolveMixStyle(style, index, mixMode);
   const posClass = `pos-${position}`;
-  const fpClass = `fp-${resolveFontPack(style, fontPack)}`;
+  const alignClass = align ? `align-${align}` : "align-center";
+  const fpClass = `fp-${resolveFontPack(activeStyle, fontPack)}`;
+  const fpOverrideClass = fontPack !== "auto" ? `fp-override ${fpClass}` : "";
+  const mixAttr = mixMode ? "1" : undefined;
+
+  // Use the verbatim MIT backlit lyrics & text styles for all 10 flagship modes,
+  // while syncing Controls' font pack, lyric colour mode, contrast ink, meta chip, and 9-point position.
+  if (BACKLIT_STYLES.has(activeStyle)) {
+    const c0 = accent ?? "#ff2fb3";
+    const c1 = accentSecondary ?? c0;
+    const hostStyle = {
+      width: "100%",
+      height: "100%",
+      "--c0": c0,
+      "--c1": c1,
+      "--ls": scale,
+      "--on-c0": contrastInk(c0),
+      "--lyric-accent": c0,
+      "--lyric-accent-2": c1,
+    } as CSSProperties;
+    return (
+      <div
+        className={`backlit-host ${posClass} ${alignClass} ${fpOverrideClass}`.trim()}
+        style={hostStyle}
+        data-active-style={activeStyle}
+        data-font-pack={fontPack}
+        data-mix={mixAttr}
+      >
+        {meta && <div className="chip backlit-meta-chip">{meta}</div>}
+        <BacklitLyrics
+          style={activeStyle as BacklitStyleId}
+          lines={lines}
+          index={index}
+          sung={sung}
+          colors={[c0, c1, "#ffffff"]}
+          art={artUrl ?? null}
+          title={title ?? ""}
+          artist={artist ?? ""}
+          playing={playing}
+          align={align ?? "center"}
+          now={nowFn}
+        />
+      </div>
+    );
+  }
+
   const customStyle = {
     "--lyric-scale": scale,
     "--lyric-accent": accent ?? "#b06cd9",
+    "--lyric-accent-2": accentSecondary ?? accent ?? "#569ed6",
   } as CSSProperties;
 
   // Sing — merged single focal line + quiet next line, reserved height (no layout jump).
-  if (style === "sing") {
+  if (activeStyle === "sing") {
     const cur = index >= 0 ? lines[index] : null;
     const next = lines[index + 1];
     return (
-      <div className={`stage-lyrics sing ${posClass} ${fpClass}`} style={customStyle}>
+      <div
+        className={`stage-lyrics sing ${posClass} ${alignClass} ${fpClass}`}
+        data-active-style={activeStyle}
+        data-mix={mixAttr}
+        style={customStyle}
+      >
         {meta && <div className="chip">{meta}</div>}
         <div className="sing-slot">
           <p key={`s${index}`} className="sing-line line-in">
@@ -97,7 +210,7 @@ export function Lyrics({
   }
 
   // Poster — stacked huge words (one or two per row), active word full white, others 30%.
-  if (style === "poster") {
+  if (activeStyle === "poster") {
     const cur = index >= 0 ? lines[index] : null;
     const rawWords = cur?.words?.length
       ? cur.words.map((w) => w.text)
@@ -110,7 +223,12 @@ export function Lyrics({
       rows.push({ text: pair.join(" "), startIdx: i });
     }
     return (
-      <div className={`stage-lyrics poster ${posClass} ${fpClass}`} style={customStyle}>
+      <div
+        className={`stage-lyrics poster ${posClass} ${alignClass} ${fpClass}`}
+        data-active-style={activeStyle}
+        data-mix={mixAttr}
+        style={customStyle}
+      >
         {meta && <div className="chip">{meta}</div>}
         <div key={`p${index}`} className="poster-stack line-in">
           {!cur ? (
@@ -146,12 +264,194 @@ export function Lyrics({
     );
   }
 
+  // Flash — giant single-word kinetic pop synced word-by-word with quiet line context.
+  if (activeStyle === "flash") {
+    const cur = index >= 0 ? lines[index] : null;
+    const firstText = lines.find((l) => l.text)?.text ?? "";
+    const firstWord = firstText.split(/\s+/).filter(Boolean)[0] ?? "";
+    const words = cur?.words?.length
+      ? cur.words.map((w) => w.text)
+      : cur?.text
+        ? cur.text.split(/\s+/).filter(Boolean)
+        : [];
+    const hasWordTiming = Boolean(cur?.words?.length);
+    const activeIdx = hasWordTiming ? Math.max(0, Math.min(words.length - 1, sung - 1)) : -1;
+    const focusText = !cur
+      ? firstWord
+      : !cur.text
+        ? ""
+        : hasWordTiming
+          ? words[activeIdx]
+          : cur.text;
+    const isPhrase = cur !== null && !hasWordTiming && words.length > 2;
+
+    return (
+      <div
+        className={`stage-lyrics flash ${posClass} ${alignClass} ${fpClass}`}
+        data-active-style={activeStyle}
+        data-mix={mixAttr}
+        style={customStyle}
+      >
+        {meta && <div className="chip">{meta}</div>}
+        <div className="flash-stage">
+          {!cur ? (
+            <span className="flash-word soon" data-text={focusText}>
+              {focusText}
+            </span>
+          ) : !cur.text ? (
+            <Dots />
+          ) : (
+            <span
+              key={`f${index}-${activeIdx}`}
+              className={`flash-word now${isPhrase ? " is-phrase" : ""}`}
+              data-text={focusText}
+            >
+              {focusText}
+            </span>
+          )}
+        </div>
+        {cur?.text && words.length > 1 && (
+          <div className="flash-context" aria-hidden="true">
+            {words.map((w, j) => {
+              const cls = !hasWordTiming
+                ? "fw is-cur"
+                : j === activeIdx
+                  ? "fw is-cur"
+                  : j < activeIdx
+                    ? "fw is-past"
+                    : "fw";
+              return (
+                <span key={j} className={cls}>
+                  {w}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Neon — luminous multi-layer glowing glass-tube lettering; unlit glass until sung.
+  if (activeStyle === "neon") {
+    const cur = index >= 0 ? lines[index] : null;
+    const next = lines[index + 1];
+    const words = cur?.words?.length
+      ? cur.words.map((w) => w.text)
+      : cur?.text
+        ? cur.text.split(/\s+/).filter(Boolean)
+        : [];
+    const hasWordTiming = Boolean(cur?.words?.length);
+
+    return (
+      <div
+        className={`stage-lyrics neon ${posClass} ${alignClass} ${fpClass}`}
+        data-active-style={activeStyle}
+        data-mix={mixAttr}
+        style={customStyle}
+      >
+        {meta && <div className="chip">{meta}</div>}
+        <div key={`n${index}`} className="neon-sign line-in" data-tube={Math.max(0, index) % 2}>
+          {!cur ? (
+            <span className="neon-word soon">{lines.find((l) => l.text)?.text}</span>
+          ) : !cur.text ? (
+            <Dots />
+          ) : (
+            words.map((word, j) => {
+              const cls = hasWordTiming
+                ? j < sung - 1
+                  ? "neon-word lit"
+                  : j === sung - 1
+                    ? "neon-word now"
+                    : "neon-word"
+                : "neon-word lit";
+              return (
+                <span key={j} data-text={word} className={cls}>
+                  {word}
+                </span>
+              );
+            })
+          )}
+        </div>
+        <p key={`nn${index}`} className="neon-next">
+          {cur && next?.text ? next.text : "\u00A0"}
+        </p>
+      </div>
+    );
+  }
+
+  // Vinyl — spinning record with album-art center label alongside live synced lines.
+  if (activeStyle === "vinyl") {
+    const cur = index >= 0 ? lines[index] : null;
+    const prev = index > 0 ? lines[index - 1] : null;
+    const next1 = lines[index + 1];
+    const next2 = lines[index + 2];
+
+    return (
+      <div
+        className={`stage-lyrics vinyl ${alignClass} ${fpClass}${playing ? " is-playing" : " is-paused"}`}
+        data-active-style={activeStyle}
+        data-mix={mixAttr}
+        style={customStyle}
+      >
+        {meta && <div className="chip">{meta}</div>}
+        <div className="vinyl-layout">
+          <div className="vinyl-deck" aria-hidden="true">
+            <div className="vinyl-disc">
+              <div className="vinyl-grooves" />
+              <div className="vinyl-sheen" />
+              <div className="vinyl-label">
+                {artUrl ? <img src={artUrl} alt="" /> : <div className="vinyl-label-fallback" />}
+                <span className="vinyl-spindle" />
+              </div>
+            </div>
+            <div className="vinyl-tonearm" />
+          </div>
+          <div className="vinyl-lyrics">
+            {(title || artist) && (
+              <div className="vinyl-meta">
+                {title && <strong>{title}</strong>}
+                {artist && <span>{artist}</span>}
+              </div>
+            )}
+            <p className="vinyl-line is-past">{prev?.text || "\u00A0"}</p>
+            <div key={`v${index}`} className="vinyl-line is-now line-in">
+              {!cur ? (
+                <span className="soon">{lines.find((l) => l.text)?.text}</span>
+              ) : !cur.text ? (
+                <Dots />
+              ) : cur.words?.length ? (
+                cur.words.map((w, j) => {
+                  const cls = j < sung - 1 ? "lw sung" : j === sung - 1 ? "lw now" : "lw";
+                  return (
+                    <span key={j} data-text={w.text} className={cls}>
+                      {w.text}
+                    </span>
+                  );
+                })
+              ) : (
+                <span className="lw sung">{cur.text}</span>
+              )}
+            </div>
+            <p className="vinyl-line is-next">{cur && next1?.text ? next1.text : "\u00A0"}</p>
+            <p className="vinyl-line is-later">{cur && next2?.text ? next2.text : "\u00A0"}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Monolith — rising multi-line kinetic wall where the active word pops bold/bright.
-  if (style === "monolith") {
+  if (activeStyle === "monolith") {
     const start = Math.max(0, index - 2);
     const slice = lines.slice(start, start + 6);
     return (
-      <div className={`stage-lyrics monolith ${posClass} ${fpClass}`} style={customStyle}>
+      <div
+        className={`stage-lyrics monolith ${posClass} ${alignClass} ${fpClass}`}
+        data-active-style={activeStyle}
+        data-mix={mixAttr}
+        style={customStyle}
+      >
         {meta && <div className="chip">{meta}</div>}
         <div className="mono-wall">
           {slice.map((l, off) => {
@@ -186,7 +486,7 @@ export function Lyrics({
   }
 
   // Constellation — randomized star nodes per line with twinkling ambient sky + SVG links.
-  if (style === "constellation") {
+  if (activeStyle === "constellation") {
     const cur = index >= 0 ? lines[index] : null;
     const rawWords = cur?.words?.length
       ? cur.words.map((w) => w.text)
@@ -219,7 +519,12 @@ export function Lyrics({
     }));
 
     return (
-      <div className={`stage-lyrics constellation ${fpClass}`} style={customStyle}>
+      <div
+        className={`stage-lyrics constellation ${alignClass} ${fpClass}`}
+        data-active-style={activeStyle}
+        data-mix={mixAttr}
+        style={customStyle}
+      >
         {meta && <div className="chip">{meta}</div>}
         {!cur ? (
           <div className="const-empty">{lines.find((l) => l.text)?.text}</div>
@@ -290,7 +595,7 @@ export function Lyrics({
   }
 
   // Stack — randomized diagonal kinetic cascade with varied editorial cutout cards.
-  if (style === "stack") {
+  if (activeStyle === "stack") {
     const cur = index >= 0 ? lines[index] : null;
     const rawWords = cur?.words?.length
       ? cur.words.map((w) => w.text)
@@ -301,7 +606,12 @@ export function Lyrics({
     const cardKinds = ["card-light", "card-accent", "card-dark", "card-plain"] as const;
 
     return (
-      <div className={`stage-lyrics stack ${posClass} ${fpClass}`} style={customStyle}>
+      <div
+        className={`stage-lyrics stack ${posClass} ${alignClass} ${fpClass}`}
+        data-active-style={activeStyle}
+        data-mix={mixAttr}
+        style={customStyle}
+      >
         {meta && <div className="chip">{meta}</div>}
         <div key={`k${index}`} className="stack-list line-in">
           {!cur ? (
@@ -342,13 +652,18 @@ export function Lyrics({
   }
 
   // Convo — aesthetic Instagram DM conversation style with spacious bubbles, avatar & reactions.
-  if (style === "convo") {
+  if (activeStyle === "convo") {
     const shown: { l: Line; i: number }[] = [];
     for (let i = index; i >= 0 && shown.length < 6; i--) {
       if (lines[i].text || i === index) shown.unshift({ l: lines[i], i });
     }
     return (
-      <div className={`stage-lyrics convo ${posClass} ${fpClass}`} style={customStyle}>
+      <div
+        className={`stage-lyrics convo ${posClass} ${alignClass} ${fpClass}`}
+        data-active-style={activeStyle}
+        data-mix={mixAttr}
+        style={customStyle}
+      >
         {meta && <div className="chip">{meta}</div>}
         <div className="convo-time-pill" aria-hidden="true">Now Playing · DM</div>
         <div className="convo-list">
@@ -412,17 +727,23 @@ export function Lyrics({
     );
   }
 
-  // Thread — left-aligned message thread anchored bottom-left above the taskbar.
+  // Thread — backlit's crisp grouped 2-and-2 left-slate / right album-gradient bubbles.
+  // Zero avatars, zero hearts, zero DM pill, zero "Seen" clutter.
   const shown: { l: Line; i: number }[] = [];
-  for (let i = index; i >= 0 && shown.length < 5; i--) {
+  for (let i = index; i >= 0 && shown.length < 6; i--) {
     if (lines[i].text || i === index) shown.unshift({ l: lines[i], i });
   }
   return (
-    <div className={`stage-lyrics thread ${fpClass}`} style={customStyle}>
+    <div
+      className={`stage-lyrics thread ${alignClass} ${fpClass}`}
+      data-active-style={activeStyle}
+      data-mix={mixAttr}
+      style={customStyle}
+    >
       {meta && <div className="chip">{meta}</div>}
       <div className="thread-list">
         {index < 0 && lines[0] && (
-          <div className="t-wrap" data-age={2}>
+          <div className="t-wrap is-left" data-age={2}>
             <div className="t-bubble waiting">
               <span>{lines.find((l) => l.text)?.text}</span>
             </div>
@@ -430,9 +751,18 @@ export function Lyrics({
         )}
         {shown.map(({ l, i }, k) => {
           const age = shown.length - 1 - k;
+          const isAlt = i % 4 >= 2;
+          const prevSame = k > 0 && (shown[k - 1].i % 4 >= 2) === isAlt;
+          const nextSame = k < shown.length - 1 && (shown[k + 1].i % 4 >= 2) === isAlt;
+          const sideCls = isAlt ? "is-right is-alt" : "is-left";
+          const groupCls = `${prevSame ? " is-grouped" : ""}${nextSame ? " has-next" : ""}`;
           return (
-            <div key={i} className={`t-wrap${age === 0 ? " line-in" : ""}`} data-age={age}>
-              <div className={`t-bubble${age === 0 ? " now" : ""}`}>
+            <div
+              key={i}
+              className={`t-wrap ${sideCls}${groupCls}${age === 0 ? " line-in" : ""}`}
+              data-age={age}
+            >
+              <div className={`t-bubble${age === 0 ? " now" : ""}${isAlt ? " is-alt" : ""}`}>
                 {!l.text ? (
                   <Dots />
                 ) : age === 0 && l.words?.length ? (
@@ -441,7 +771,7 @@ export function Lyrics({
                       <span
                         key={j}
                         data-text={w.text}
-                        className={j === arr.length - 1 ? "lw now" : "lw sung"}
+                        className={j === arr.length - 1 ? "lw now is-new" : "lw sung"}
                       >
                         {w.text}
                       </span>

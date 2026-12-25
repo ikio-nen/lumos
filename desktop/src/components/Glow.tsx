@@ -2,7 +2,7 @@
 // plus 6 optional audio-reactive modes driven by --lvl, --bass, --mid, --treble, --beat.
 // Derived from MIT VedSoni-dev/backlit with original Lumos extensions.
 import type { CSSProperties } from "react";
-import type { GlowMode } from "../types";
+import type { GlowMode, GlowPreset } from "../types";
 
 export function Glow({
   colors,
@@ -10,11 +10,13 @@ export function Glow({
   size,
   power,
   opacity,
+  edgeBarOpacity = 0.2,
   restOpacity,
   lowGpu,
   reduceMotion,
   rotate = true,
   mode = "backlit",
+  preset,
   motionSpeed = 1.0,
   spread = 1.1,
   beatReact = 1.0,
@@ -25,11 +27,13 @@ export function Glow({
   size: number;
   power: number;
   opacity: number;
+  edgeBarOpacity?: number;
   restOpacity: number;
   lowGpu: boolean;
   reduceMotion: boolean;
   rotate?: boolean;
   mode?: GlowMode;
+  preset?: GlowPreset;
   motionSpeed?: number;
   spread?: number;
   beatReact?: number;
@@ -46,13 +50,19 @@ export function Glow({
   const leftCol = edgeColors?.[2] ?? a;
   const rightCol = edgeColors?.[3] ?? b;
 
+  const isBacklit = mode === "backlit";
   const sizeScale = Math.max(0.65, Math.min(1.4, size / 10));
-  const intensity = Math.max(0, Math.min(1.3, opacity * power * sizeScale));
+  const intensity = isBacklit
+    ? Math.max(0, Math.min(1.3, opacity * (0.45 + power * 0.85)))
+    : Math.max(0, Math.min(1.3, opacity * power * sizeScale));
   const safeSpeed = Math.max(0.25, Math.min(2.5, motionSpeed));
   const safeSpread = Math.max(0.6, Math.min(1.8, spread));
+  const thickness = isBacklit
+    ? Math.max(8, Math.round(size * Math.max(0.8, safeSpread * 0.92)))
+    : Math.max(6, Math.round(size * safeSpread));
 
   const style = {
-    "--th": `${Math.max(6, Math.round(size * safeSpread))}px`,
+    "--th": `${thickness}px`,
     "--grad": `conic-gradient(from var(--glow-rot), ${stops})`,
     "--edge-top": topCol,
     "--edge-bottom": bottomCol,
@@ -60,6 +70,7 @@ export function Glow({
     "--edge-right": rightCol,
     "--rim-core": rim,
     "--pow": intensity.toFixed(3),
+    "--bar-op": Math.max(0, Math.min(1, edgeBarOpacity)).toFixed(3),
     "--rest": Math.max(0, Math.min(1, restOpacity)).toFixed(3),
     "--glow-speed": `${(16 / safeSpeed).toFixed(2)}s`,
     "--glow-speed-fast": `${(8 / safeSpeed).toFixed(2)}s`,
@@ -70,10 +81,12 @@ export function Glow({
   const animate = !lowGpu && !reduceMotion;
 
   // Flagship lightweight Backlit mode: 3 GPU-composited masked layers (bloom, soft, edge).
-  if (mode === "backlit") {
+  if (isBacklit) {
     return (
       <div
         className={`glow glow-backlit${lowGpu ? " low-gpu" : ""}${reduceMotion ? " still" : ""}${rotate && animate ? " is-rotating" : ""}`}
+        data-mode={mode}
+        data-preset={preset}
         style={style}
         aria-hidden="true"
       >
@@ -98,6 +111,8 @@ export function Glow({
   return (
     <div
       className={`glow glow-${mode}${lowGpu ? " low-gpu" : ""}${reduceMotion ? " still" : ""}${spinOn ? " is-rotating" : ""}${animate ? " is-live" : ""}`}
+      data-mode={mode}
+      data-preset={preset}
       style={style}
       aria-hidden="true"
     >

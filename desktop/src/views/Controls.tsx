@@ -3,11 +3,24 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { BackdropGroups, FontChoice, GlowModeChoice, LyricColorChoice, PaletteChoice, SizeSlider, StyleChoice } from "../components/Look";
+import {
+  BackdropGroups,
+  BackdropModeChoice,
+  FontChoice,
+  GlowModeChoice,
+  GlowPresetChoice,
+  LyricAlignChoice,
+  LyricColorChoice,
+  MixModeSwitch,
+  PaletteChoice,
+  SizeSlider,
+  StyleChoice,
+} from "../components/Look";
 import { Cover, PlayButtons, Progress } from "../components/Player";
 import { Preview } from "../components/Preview";
 import { SettingsPanel } from "../components/SettingsPanel";
 import { SongPanel } from "../components/SongPanel";
+import { WaveformMeter } from "../components/WaveformMeter";
 import { Button, Choice, Group, Icon, Row, Slider, Switch, type IconName } from "../components/ui";
 import { WelcomeTour, type TourSection } from "../components/WelcomeTour";
 import { glowFor } from "../lib/colors";
@@ -123,7 +136,8 @@ export function ControlsView() {
     setPinned(next);
     localStorage.setItem("lumos:pinnedStyles", JSON.stringify(next));
   };
-  const fixedPlace = settings.lyricStyle === "thread" || settings.lyricStyle === "constellation";
+  const fixedPlace =
+    settings.lyricStyle === "thread" || settings.lyricStyle === "constellation" || settings.lyricStyle === "vinyl";
   const lyricsMissing = Boolean(player.title) && song.lyricsKind === "none";
   const title = SECTIONS.find((s) => s.id === section)!.label;
 
@@ -187,7 +201,9 @@ export function ControlsView() {
 
           <main key={section} aria-label={title}>
             <h1>{title}</h1>
-            {(section === "lyrics" || section === "glow") && <Preview settings={view} glowColors={glowColors} />}
+            {(section === "lyrics" || section === "glow") && (
+              <Preview settings={view} glowColors={glowColors} artUrl={player.art} />
+            )}
 
             {section === "lyrics" && (
               <div className="bento">
@@ -201,11 +217,13 @@ export function ControlsView() {
                   }
                 >
                   <StyleChoice {...look} pinned={pinned} />
+                  <MixModeSwitch {...look} />
                 </Group>
                 <div className="bento-stack">
                   <Group title="Font">
                     <FontChoice {...look} />
                     <SizeSlider {...look} />
+                    <LyricAlignChoice {...look} />
                   </Group>
                   <Group title="Colour">
                     <LyricColorChoice {...look} />
@@ -213,7 +231,7 @@ export function ControlsView() {
                   <Group title="Position">
                     <Row
                       label={fixedPlace ? "Set by the style" : POSITIONS.find((p) => p.id === settings.lyricPosition)?.label}
-                      hint={fixedPlace ? "Thread and Stars always use their own place." : "Where the overlay puts lyrics on your screen."}
+                      hint={fixedPlace ? "Thread, Stars and Vinyl always use their own place." : "Where the overlay puts lyrics on your screen."}
                     >
                       <fieldset className="ui-bare" disabled={fixedPlace}>
                         <Choice
@@ -231,7 +249,14 @@ export function ControlsView() {
             )}
 
             {section === "glow" && (
-              <div className="bento">
+              <>
+                <WaveformMeter
+                  audioBandsRef={song.audioBandsRef}
+                  accent={glowColors[0]}
+                  accent2={glowColors[1]}
+                  active={!view.reduceMotion}
+                />
+                <div className="bento">
                 <div className="bento-stack">
                   <Group title="Lighting style">
                     <GlowModeChoice {...look} />
@@ -241,6 +266,7 @@ export function ControlsView() {
                   </Group>
                 </div>
                 <Group title="Brightness & motion">
+                  <GlowPresetChoice {...look} />
                   <Slider
                     label="Brightness"
                     min={0.2}
@@ -251,9 +277,19 @@ export function ControlsView() {
                     onChange={(opacity) => patch({ opacity })}
                   />
                   <Slider
+                    label="Edge bar opacity"
+                    hint="Keeps the sharp border subtle in full mode (20% default) so the soft wash breathes without a solid frame."
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.edgeBarOpacity}
+                    text={`${Math.round(settings.edgeBarOpacity * 100)}%`}
+                    onChange={(edgeBarOpacity) => patch({ edgeBarOpacity })}
+                  />
+                  <Slider
                     label="Thickness"
                     min={4}
-                    max={18}
+                    max={32}
                     step={1}
                     value={settings.glowSize}
                     text={String(settings.glowSize)}
@@ -313,6 +349,7 @@ export function ControlsView() {
                   </details>
                 </Group>
               </div>
+              </>
             )}
 
             {section === "fullscreen" && (
@@ -322,7 +359,17 @@ export function ControlsView() {
                   from Lyrics and Glow.
                 </p>
                 <div className="bento">
-                  <BackdropGroups {...look} prefs={prefs} />
+                  <div className="bento-stack">
+                    <Group title="Stage feel">
+                      <BackdropModeChoice {...look} />
+                      <Switch
+                        label="Hide controls while playing"
+                        checked={settings.hideControlsPlaying}
+                        onChange={(hideControlsPlaying) => patch({ hideControlsPlaying })}
+                      />
+                    </Group>
+                    <BackdropGroups {...look} prefs={prefs} />
+                  </div>
                   <Group title="Shortcuts in full screen">
                     <ShortcutList />
                   </Group>

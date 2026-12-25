@@ -70,6 +70,76 @@ fn apply_click_through(app: &AppHandle, enabled: bool) {
     }
 }
 
+/// Lightly watches cursor movement on Windows so the overlay's Exit pill reveals on mouse move
+/// and becomes clickable on hover even while the rest of the overlay stays click-through.
+#[cfg(target_os = "windows")]
+fn spawn_overlay_cursor_loop(app: AppHandle, running: Arc<AtomicBool>) {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+    std::thread::spawn(move || {
+        let mut last = POINT { x: i32::MIN, y: i32::MIN };
+        let mut hovering_exit = false;
+        let mut last_emit = std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_secs(10))
+            .unwrap_or_else(std::time::Instant::now);
+
+        while running.load(Ordering::Relaxed) {
+            let (show_exit, want_click_through) = app
+                .try_state::<AppState>()
+                .and_then(|s| s.settings.lock().ok().map(|g| (g.show_exit_button, g.click_through)))
+                .unwrap_or((true, true));
+
+            let Some(win) = app.get_webview_window("overlay") else {
+                std::thread::sleep(std::time::Duration::from_millis(350));
+                continue;
+            };
+            let visible = win.is_visible().unwrap_or(false);
+            if !visible || !show_exit {
+                if hovering_exit {
+                    hovering_exit = false;
+                    let _ = win.set_ignore_cursor_events(want_click_through);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(350));
+                continue;
+            }
+
+            let mut pt = POINT { x: 0, y: 0 };
+            let ok = unsafe { GetCursorPos(&mut pt) }.is_ok();
+            if ok {
+                let moved = (pt.x - last.x).abs() > 2 || (pt.y - last.y).abs() > 2;
+                if moved {
+                    last = pt;
+                    if last_emit.elapsed() >= std::time::Duration::from_millis(180) {
+                        last_emit = std::time::Instant::now();
+                        let _ = win.emit("overlay-cursor", true);
+                    }
+                }
+
+                if want_click_through {
+                    if let (Ok(pos), Ok(size)) = (win.outer_position(), win.outer_size()) {
+                        let scale = win.scale_factor().unwrap_or(1.0);
+                        let cx = pos.x + size.width as i32 / 2;
+                        let half_w = (76.0 * scale) as i32;
+                        let left = cx - half_w;
+                        let right = cx + half_w;
+                        let top = pos.y + (12.0 * scale) as i32;
+                        let bottom = pos.y + (56.0 * scale) as i32;
+                        let inside = pt.x >= left && pt.x <= right && pt.y >= top && pt.y <= bottom;
+                        if inside != hovering_exit {
+                            hovering_exit = inside;
+                            let _ = win.set_ignore_cursor_events(!inside);
+                        }
+                    }
+                } else if hovering_exit {
+                    hovering_exit = false;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    });
+}
+
 /// Keep the overlay above other windows. On macOS that also means the menu bar, every Space,
 /// and other apps' full-screen windows, which a plain "always on top" window does not cover.
 fn apply_on_top(app: &AppHandle, enabled: bool) {
@@ -456,6 +526,7 @@ pub fn run() {
     let audio_level = Arc::new(AtomicU32::new(0f32.to_bits()));
     let running = Arc::new(AtomicBool::new(true));
     let running_for_setup = running.clone();
+    let running_for_cursor = running.clone();
     let running_for_exit = running.clone();
 
     #[allow(unused_mut)] // only macOS changes it
@@ -556,7 +627,9 @@ pub fn run() {
             }
 
             spawn_smtc_loop(handle.clone(), now_playing.clone(), running_for_setup.clone());
-            spawn_wasapi_loop(handle, audio_level.clone(), running_for_setup);
+            spawn_wasapi_loop(handle.clone(), audio_level.clone(), running_for_setup);
+            #[cfg(target_os = "windows")]
+            spawn_overlay_cursor_loop(handle, running_for_cursor);
             Ok(())
         })
         .build(tauri::generate_context!())

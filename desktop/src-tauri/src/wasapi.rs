@@ -39,7 +39,15 @@ fn run_loopback(
     let mut last_emitted = AudioBands::default();
     while running.load(Ordering::Relaxed) {
         let level = meter.push(capture.read(Duration::from_millis(45))?);
-        let bands = AudioBands { level, bass: level, mid: level * 0.85, treble: level * 0.65, beat: if level > 0.72 { level } else { 0.0 } };
+        let bands = AudioBands {
+            level,
+            bass: level,
+            mid: level * 0.85,
+            treble: level * 0.65,
+            beat: if level > 0.72 { level } else { 0.0 },
+            bpm: 0.0,
+            waveform: vec![level * 0.5; crate::audio::WAVEFORM_POINTS],
+        };
         publish(app, shared_level, bands, &mut last_emitted);
     }
     Ok(())
@@ -47,10 +55,11 @@ fn run_loopback(
 
 fn publish(app: &AppHandle, shared_level: &AtomicU32, bands: AudioBands, last_emitted: &mut AudioBands) {
     shared_level.store(bands.level.to_bits(), Ordering::Relaxed);
-    if bands.max_diff(*last_emitted) >= 0.015 {
-        *last_emitted = bands;
+    // Always emit immediately on a fresh beat peak; otherwise throttle redundant silent updates.
+    if bands.beat >= 0.68 || bands.max_diff(last_emitted) >= 0.012 {
         let _ = app.emit("audio-level", bands.level);
-        let _ = app.emit("audio-bands", bands);
+        let _ = app.emit("audio-bands", &bands);
+        *last_emitted = bands;
     }
 }
 
@@ -118,8 +127,8 @@ fn run_loopback(
         let mut quiet_ticks: u32 = 0;
 
         while running.load(Ordering::Relaxed) {
-            // Back off when silent to keep CPU and WebView2 GC near zero.
-            let sleep_ms = if quiet_ticks > 20 { 120 } else { 42 };
+            // Back off when silent to keep CPU and WebView2 GC near zero; crisp ~60 Hz (16ms) polling while music plays.
+            let sleep_ms = if quiet_ticks > 20 { 120 } else { 16 };
             thread::sleep(Duration::from_millis(sleep_ms));
             if !running.load(Ordering::Relaxed) {
                 break;

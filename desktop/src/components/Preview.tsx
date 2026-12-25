@@ -15,7 +15,15 @@ const SAMPLE = withWords([
 ]);
 const WORDS = SAMPLE.flatMap((line, index) => line.text.split(" ").map((_, i) => ({ index, sung: i + 1 })));
 
-export function Preview({ settings, glowColors }: { settings: AppSettings; glowColors: string[] }) {
+export function Preview({
+  settings,
+  glowColors,
+  artUrl,
+}: {
+  settings: AppSettings;
+  glowColors: string[];
+  artUrl?: string | null;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(6);
 
@@ -72,6 +80,7 @@ export function Preview({ settings, glowColors }: { settings: AppSettings; glowC
         size={settings.glowSize}
         power={settings.glowPower}
         opacity={Math.min(1, settings.opacity * 1.1)}
+        edgeBarOpacity={settings.edgeBarOpacity}
         restOpacity={1}
         lowGpu={settings.gameModeLowGpu}
         reduceMotion={settings.reduceMotion}
@@ -95,6 +104,13 @@ export function Preview({ settings, glowColors }: { settings: AppSettings; glowC
             scale={(settings.lyricStyle === "sing" ? 0.62 : 0.44) * settings.lyricSize}
             position={settings.lyricPosition}
             accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}
+            accentSecondary={settings.matchCoverColors ? (glowColors[1] ?? glowColors[0]) : settings.lyricColorSecondary}
+            title="Gold on the Water"
+            artist="Lumos Preview"
+            artUrl={artUrl ?? null}
+            playing={!settings.reduceMotion}
+            align={settings.lyricAlign}
+            mixMode={settings.mixMode}
           />
         )}
       </div>

@@ -134,6 +134,7 @@ export function Switch({
 
 export function Slider({
   label,
+  hint,
   value,
   min,
   max,
@@ -143,6 +144,7 @@ export function Slider({
   onChange,
 }: {
   label: string;
+  hint?: string;
   value: number;
   min: number;
   max: number;
@@ -154,7 +156,10 @@ export function Slider({
   const fill = { "--fill": `${((value - min) / (max - min)) * 100}%` } as CSSProperties;
   return (
     <label className="ui-row">
-      <span className="ui-label">{label}</span>
+      <span className="ui-label">
+        {label}
+        {hint && <small>{hint}</small>}
+      </span>
       <span className="ui-row-end">
         <input
           type="range"
