@@ -961,3 +961,173 @@ kbd {
     bottom: 148px;
   }
 }
+
+/* ---------- Collapsible fine-tune & First-launch user guide ---------- */
+.fine-tune {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 8px;
+}
+.fine-tune summary {
+  cursor: pointer;
+  list-style: none;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--soft);
+  padding: 6px 0;
+  user-select: none;
+}
+.fine-tune summary:hover {
+  color: var(--ink);
+}
+.fine-tune summary::before {
+  content: "▸ ";
+  color: var(--accent);
+}
+.fine-tune[open] summary::before {
+  content: "▾ ";
+}
+.fine-tune-body {
+  display: grid;
+  gap: 2px;
+  padding-top: 6px;
+}
+.side-guide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--soft);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease), border-color var(--ease);
+}
+.side-guide:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--edge);
+  color: var(--ink);
+}
+
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: end center;
+  padding: 28px;
+  background: radial-gradient(circle at 50% 40%, rgba(10, 10, 14, 0.25), rgba(6, 6, 9, 0.72));
+  animation: tour-fade 180ms ease both;
+}
+@keyframes tour-fade {
+  from { opacity: 0; }
+}
+.tour-card {
+  width: min(500px, calc(100vw - 32px));
+  padding: 22px 24px 20px;
+  border-radius: 18px;
+  background: rgba(18, 18, 23, 0.94);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--edge));
+  backdrop-filter: blur(22px) saturate(1.2);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.62),
+    0 0 40px color-mix(in srgb, var(--c-a) 22%, transparent);
+  display: grid;
+  gap: 12px;
+}
+.tour-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tour-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: width 180ms ease, background 180ms ease;
+}
+.tour-dot.is-done {
+  background: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+.tour-dot.is-now {
+  width: 22px;
+  background: var(--accent);
+}
+.tour-skip {
+  border: 0;
+  background: none;
+  color: var(--soft);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.tour-skip:hover {
+  color: var(--ink);
+}
+.tour-card h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.tour-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #dcdad6;
+}
+.tour-tip {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.tour-keys {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+.tour-keys > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+}
+.tour-keys kbd {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--raise-2);
+  border: 1px solid var(--edge);
+}
+.tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+.tour-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

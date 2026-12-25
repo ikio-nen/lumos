@@ -31,7 +31,11 @@ export function Preview({ settings, glowColors }: { settings: AppSettings; glowC
     let raf = 0;
     const start = performance.now();
     const tick = (now: number) => {
-      const t = (now - start) / 1000 * Math.max(0.4, settings.motionSpeed);
+      if (document.hidden) {
+        raf = 0;
+        return;
+      }
+      const t = ((now - start) / 1000) * Math.max(0.4, settings.motionSpeed);
       const beat = Math.pow(Math.max(0, Math.sin(t * 3.1)), 6);
       const bass = 0.35 + 0.55 * beat;
       const mid = 0.3 + 0.4 * (0.5 + 0.5 * Math.sin(t * 1.9 + 0.7));
@@ -43,8 +47,15 @@ export function Preview({ settings, glowColors }: { settings: AppSettings; glowC
       el.style.setProperty("--beat", Math.min(1, beat * settings.beatReact).toFixed(3));
       raf = requestAnimationFrame(tick);
     };
+    const onVis = () => {
+      if (!document.hidden && !raf) raf = requestAnimationFrame(tick);
+    };
+    document.addEventListener("visibilitychange", onVis);
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [settings.reduceMotion, settings.motionSpeed, settings.beatReact]);
 
   const { index, sung } = WORDS[step];

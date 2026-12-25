@@ -9,6 +9,7 @@ import { Preview } from "../components/Preview";
 import { SettingsPanel } from "../components/SettingsPanel";
 import { SongPanel } from "../components/SongPanel";
 import { Button, Choice, Group, Icon, Row, Slider, Switch, type IconName } from "../components/ui";
+import { WelcomeTour, type TourSection } from "../components/WelcomeTour";
 import { glowFor } from "../lib/colors";
 import { POSITIONS, useStagePrefs } from "../lib/options";
 import { OS_TEXT, PLATFORM } from "../lib/platform";
@@ -45,7 +46,26 @@ export function ControlsView() {
   const [pinned, setPinned] = useState(savedPins);
   const [overlayShown, setOverlayShown] = useState(true);
   const [fullScreen, setFullScreen] = useState(false);
+  const [tourStep, setTourStep] = useState<number | null>(() => {
+    try {
+      return localStorage.getItem("lumos:tourDone") === "1" ? null : 0;
+    } catch {
+      return null;
+    }
+  });
   const overlayBefore = useRef(true);
+
+  const finishTour = useCallback(() => {
+    setTourStep(null);
+    try {
+      localStorage.setItem("lumos:tourDone", "1");
+    } catch {}
+  }, []);
+
+  const stepTour = useCallback((next: number, target?: TourSection) => {
+    setTourStep(next);
+    if (target) setSection(target);
+  }, []);
 
   useEffect(() => {
     // The window starts hidden, so nobody sees it blank.
@@ -144,6 +164,17 @@ export function ControlsView() {
                 Update to {updates.latest}
               </Button>
             )}
+            <button
+              type="button"
+              className="side-guide"
+              onClick={() => {
+                setSection("lyrics");
+                setTourStep(0);
+              }}
+            >
+              <Icon name="help" size={15} />
+              Quick guide
+            </button>
             <Switch
               label="Show overlay"
               checked={overlayShown}
@@ -209,18 +240,9 @@ export function ControlsView() {
                     <PaletteChoice {...look} artColors={song.artColors} />
                   </Group>
                 </div>
-                <Group title="Motion & intensity">
+                <Group title="Brightness & motion">
                   <Slider
-                    label="Strength"
-                    min={4}
-                    max={18}
-                    step={1}
-                    value={settings.glowSize}
-                    text={String(settings.glowSize)}
-                    onChange={(glowSize) => patch({ glowSize })}
-                  />
-                  <Slider
-                    label="Opacity"
+                    label="Brightness"
                     min={0.2}
                     max={1}
                     step={0.05}
@@ -229,31 +251,13 @@ export function ControlsView() {
                     onChange={(opacity) => patch({ opacity })}
                   />
                   <Slider
-                    label="Edge reach"
-                    min={0.6}
-                    max={1.8}
-                    step={0.05}
-                    value={settings.glowSpread}
-                    text={`${Math.round(settings.glowSpread * 100)}%`}
-                    onChange={(glowSpread) => patch({ glowSpread })}
-                  />
-                  <Slider
-                    label="Motion speed"
-                    min={0.25}
-                    max={2.5}
-                    step={0.05}
-                    value={settings.motionSpeed}
-                    text={`${settings.motionSpeed.toFixed(1)}×`}
-                    onChange={(motionSpeed) => patch({ motionSpeed })}
-                  />
-                  <Slider
-                    label="Beat reactivity"
-                    min={0}
-                    max={1.5}
-                    step={0.05}
-                    value={settings.beatReact}
-                    text={`${Math.round(settings.beatReact * 100)}%`}
-                    onChange={(beatReact) => patch({ beatReact })}
+                    label="Thickness"
+                    min={4}
+                    max={18}
+                    step={1}
+                    value={settings.glowSize}
+                    text={String(settings.glowSize)}
+                    onChange={(glowSize) => patch({ glowSize })}
                   />
                   <Switch
                     label="Move colours around the edge"
@@ -261,15 +265,52 @@ export function ControlsView() {
                     onChange={(rotateGlow) => patch({ rotateGlow })}
                   />
                   <Switch
-                    label="Corner light pools"
-                    checked={settings.cornerGlow}
-                    onChange={(cornerGlow) => patch({ cornerGlow })}
+                    label="Low memory mode"
+                    checked={settings.gameModeLowGpu}
+                    onChange={(gameModeLowGpu) => patch({ gameModeLowGpu })}
                   />
-                  <Switch
-                    label="Keep a faint glow when music stops"
-                    checked={settings.ambientIdle}
-                    onChange={(ambientIdle) => patch({ ambientIdle })}
-                  />
+                  <details className="fine-tune">
+                    <summary>Fine-tune lighting</summary>
+                    <div className="fine-tune-body">
+                      <Slider
+                        label="Edge reach"
+                        min={0.6}
+                        max={1.8}
+                        step={0.05}
+                        value={settings.glowSpread}
+                        text={`${Math.round(settings.glowSpread * 100)}%`}
+                        onChange={(glowSpread) => patch({ glowSpread })}
+                      />
+                      <Slider
+                        label="Motion speed"
+                        min={0.25}
+                        max={2.5}
+                        step={0.05}
+                        value={settings.motionSpeed}
+                        text={`${settings.motionSpeed.toFixed(1)}×`}
+                        onChange={(motionSpeed) => patch({ motionSpeed })}
+                      />
+                      <Slider
+                        label="Beat reactivity"
+                        min={0}
+                        max={1.5}
+                        step={0.05}
+                        value={settings.beatReact}
+                        text={`${Math.round(settings.beatReact * 100)}%`}
+                        onChange={(beatReact) => patch({ beatReact })}
+                      />
+                      <Switch
+                        label="Corner light pools"
+                        checked={settings.cornerGlow}
+                        onChange={(cornerGlow) => patch({ cornerGlow })}
+                      />
+                      <Switch
+                        label="Keep a faint glow when music stops"
+                        checked={settings.ambientIdle}
+                        onChange={(ambientIdle) => patch({ ambientIdle })}
+                      />
+                    </div>
+                  </details>
                 </Group>
               </div>
             )}
@@ -309,6 +350,17 @@ export function ControlsView() {
               Full screen
             </Button>
           </footer>
+          {tourStep !== null && (
+            <WelcomeTour
+              step={tourStep}
+              onStep={stepTour}
+              onFinish={finishTour}
+              onShowOverlay={() => {
+                setOverlayShown(true);
+                void invoke("set_overlay_visible", { visible: true }).catch(() => {});
+              }}
+            />
+          )}
         </div>
       )}
     </>

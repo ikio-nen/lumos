@@ -1,6 +1,6 @@
-// Living screen-edge glow with 6 customizable lighting modes driven by real-time
-// 3-band audio energy (--bass, --mid, --treble, --beat).
-// Original implementation inspired by MIT backlit & audio-reactive shader patterns.
+// Screen-edge glow featuring the signature 3-layer Backlit conic ring (bloom, soft, edge)
+// plus 6 optional audio-reactive modes driven by --lvl, --bass, --mid, --treble, --beat.
+// Derived from MIT VedSoni-dev/backlit with original Lumos extensions.
 import type { CSSProperties } from "react";
 import type { GlowMode } from "../types";
 
@@ -14,7 +14,7 @@ export function Glow({
   lowGpu,
   reduceMotion,
   rotate = true,
-  mode = "aurora",
+  mode = "backlit",
   motionSpeed = 1.0,
   spread = 1.1,
   beatReact = 1.0,
@@ -35,12 +35,12 @@ export function Glow({
   beatReact?: number;
   cornerGlow?: boolean;
 }) {
-  const c = colors.length ? colors : ["#b06cd9", "#c95b7a", "#e8d8f5"];
+  const c = colors.length ? colors : ["#ff2fb3", "#8f3dff", "#ff5a7a"];
   const a = c[0];
   const b = c[1] ?? c[0];
   const rim = c[2] ?? "#f3eef8";
+  const stops = [...c, c[0]].join(", ");
 
-  // Spatial per-edge mapping: [top, bottom, left, right]
   const topCol = edgeColors?.[0] ?? a;
   const bottomCol = edgeColors?.[1] ?? b;
   const leftCol = edgeColors?.[2] ?? a;
@@ -52,6 +52,8 @@ export function Glow({
   const safeSpread = Math.max(0.6, Math.min(1.8, spread));
 
   const style = {
+    "--th": `${Math.max(6, Math.round(size * safeSpread))}px`,
+    "--grad": `conic-gradient(from var(--glow-rot), ${stops})`,
     "--edge-top": topCol,
     "--edge-bottom": bottomCol,
     "--edge-left": leftCol,
@@ -59,14 +61,38 @@ export function Glow({
     "--rim-core": rim,
     "--pow": intensity.toFixed(3),
     "--rest": Math.max(0, Math.min(1, restOpacity)).toFixed(3),
-    "--glow-speed": `${(18 / safeSpeed).toFixed(2)}s`,
-    "--glow-speed-fast": `${(9 / safeSpeed).toFixed(2)}s`,
+    "--glow-speed": `${(16 / safeSpeed).toFixed(2)}s`,
+    "--glow-speed-fast": `${(8 / safeSpeed).toFixed(2)}s`,
     "--glow-spread": safeSpread.toFixed(2),
     "--beat-gain": Math.max(0, Math.min(1.5, beatReact)).toFixed(2),
   } as CSSProperties;
 
-  const showCorners = cornerGlow && !lowGpu && !reduceMotion;
   const animate = !lowGpu && !reduceMotion;
+
+  // Flagship lightweight Backlit mode: 3 GPU-composited masked layers (bloom, soft, edge).
+  if (mode === "backlit") {
+    return (
+      <div
+        className={`glow glow-backlit${lowGpu ? " low-gpu" : ""}${reduceMotion ? " still" : ""}${rotate && animate ? " is-rotating" : ""}`}
+        style={style}
+        aria-hidden="true"
+      >
+        {!lowGpu && (
+          <div className="bl-layer bl-bloom">
+            <div className="bl-ring" />
+          </div>
+        )}
+        <div className="bl-layer bl-soft">
+          <div className="bl-ring" />
+        </div>
+        <div className="bl-layer bl-edge">
+          <div className="bl-ring" />
+        </div>
+      </div>
+    );
+  }
+
+  const showCorners = cornerGlow && animate;
   const spinOn = (rotate || mode === "aurora" || mode === "prism") && animate;
 
   return (

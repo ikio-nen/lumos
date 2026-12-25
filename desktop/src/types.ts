@@ -18,7 +18,7 @@ export type LyricPosition =
   | "bottom"
   | "bottom-right";
 export type LyricColorMode = "tint" | "white" | "gradient" | "cycle" | "prism";
-export type GlowMode = "classic" | "aurora" | "pulse" | "spectrum" | "prism" | "cinema";
+export type GlowMode = "backlit" | "classic" | "aurora" | "pulse" | "spectrum" | "prism" | "cinema";
 export type FontPack = "auto" | "calm" | "poster" | "mono" | "serif" | "round";
 
 export interface AudioBands {
@@ -104,7 +104,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rimPrimary: "#b06cd9",
   rimSecondary: "#569ed6",
   rimAccent: "#f3eef8",
-  glowMode: "aurora",
+  glowMode: "backlit",
   motionSpeed: 1.0,
   glowSpread: 1.1,
   beatReact: 1.0,

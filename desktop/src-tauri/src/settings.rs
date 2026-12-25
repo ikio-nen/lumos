@@ -82,7 +82,7 @@ impl Default for AppSettings {
             rim_primary: "#b06cd9".into(),
             rim_secondary: "#569ed6".into(),
             rim_accent: "#f3eef8".into(),
-            glow_mode: "aurora".into(),
+            glow_mode: "backlit".into(),
             motion_speed: 1.0,
             glow_spread: 1.1,
             beat_react: 1.0,
