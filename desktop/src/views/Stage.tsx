@@ -208,6 +208,7 @@ export function StageView({
             wordProgress={wordProgress}
             style={style}
             fontPack={settings.fontPack}
+            genre={song.genre}
             scale={Math.max(1, settings.lyricSize * 1.15)}
             position={style === "thread" ? "bottom" : "center"}
             accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}

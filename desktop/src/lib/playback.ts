@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { AppSettings, AudioBands, NowPlayingPayload } from "../types";
 import { lineAt, wordsAt, type Line } from "./lrc";
+import { extractColorsFromImage } from "./lrclib";
 
 export const ZERO_BANDS: AudioBands = { level: 0, bass: 0, mid: 0, treble: 0, beat: 0 };
 
@@ -14,7 +15,35 @@ export type LocalTrackEvent = {
   lines: Line[];
   artUrl: string | null;
   colors: string[] | null;
+  /** From the file's own tags. */
+  genre: string | null;
 };
+
+/**
+ * Colours of the cover the player itself sent. It can arrive after the lookup fell back to another cover,
+ * so it always wins: check the returned ref before using looked-up colours.
+ */
+export function usePlayerArt(
+  art: string | null,
+  setColors: (colors: string[]) => void,
+  setEdges: (colors: string[]) => void,
+): RefObject<string | null> {
+  const current = useRef(art);
+  current.current = art;
+  useEffect(() => {
+    if (!art) return;
+    let live = true;
+    void extractColorsFromImage(art).then((found) => {
+      if (!live || !found) return;
+      setColors(found.colors);
+      setEdges(found.edgeColors);
+    });
+    return () => {
+      live = false;
+    };
+  }, [art, setColors, setEdges]);
+  return current;
+}
 
 export function useSyncedPlayback(
   np: NowPlayingPayload | null,

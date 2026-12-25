@@ -1,8 +1,21 @@
-All bundled fonts in this directory are licensed under the SIL Open Font License 1.1 (OFL-1.1):
+These bundled fonts are licensed under the SIL Open Font License 1.1 (OFL-1.1, https://openfontlicense.org):
 - Manrope (latin variable woff2)
 - Anton (latin woff2)
 - JetBrains Mono (latin variable woff2)
 - Instrument Serif (latin regular + italic woff2)
 - Nunito (latin ExtraBold 800 woff2)
+- Bebas Neue (latin 400 woff2). Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue)
+- Montserrat (latin 700 woff2). Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)
+- Poppins (latin 600 woff2). Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
+- Space Grotesk (latin 600 woff2). Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+- Righteous (latin 400 woff2). Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Righteous"
+- Caveat (latin 700 woff2). Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
+- Dela Gothic One (latin 400 woff2). Copyright 2020 The Dela Gothic Project Authors (https://github.com/syakuzen/DelaGothic)
+- DM Sans (latin 600 woff2). Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+- Sacramento (latin 400 woff2). Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name 'Sacramento'
+- Oswald (latin 600 woff2). Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
+
+This bundled font is licensed under the Apache License 2.0 (see LICENSE-Apache-2.0.txt):
+- Permanent Marker (latin 400 woff2). Copyright (c) 2010 by Font Diner, Inc.
 
 Bundled locally for 100% offline use with zero runtime CDN requests.

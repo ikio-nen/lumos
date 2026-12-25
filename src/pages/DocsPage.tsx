@@ -31,7 +31,9 @@ export function DocsPage() {
           <h3>Privacy</h3>
           <p>
             Lumos measures the energy of your system audio in memory only. No audio is ever saved or
-            uploaded. Local files (MP3, M4A, FLAC, WAV, OGG, MP4, .lrc) stay on disk. Connecting
+            uploaded. Local files (MP3, M4A, FLAC, WAV, OGG, MP4, .lrc) stay on disk. To find lyrics, the
+            app sends the song&rsquo;s title and artist to LRCLIB. While Font is set to Auto, or when a cover is
+            missing, it sends them to Apple&rsquo;s iTunes search too. Connecting
             Spotify asks for your current and recently played songs only. Both start switched off, and
             disconnecting deletes the stored tokens at once.
           </p>

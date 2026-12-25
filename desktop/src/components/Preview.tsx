@@ -15,7 +15,15 @@ const SAMPLE = withWords([
 ]);
 const WORDS = SAMPLE.flatMap((line, index) => line.text.split(" ").map((_, i) => ({ index, sung: i + 1 })));
 
-export function Preview({ settings, glowColors }: { settings: AppSettings; glowColors: string[] }) {
+export function Preview({
+  settings,
+  glowColors,
+  genre,
+}: {
+  settings: AppSettings;
+  glowColors: string[];
+  genre: string | null;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(6);
 
@@ -92,6 +100,7 @@ export function Preview({ settings, glowColors }: { settings: AppSettings; glowC
             sung={sung}
             style={settings.lyricStyle}
             fontPack={settings.fontPack}
+            genre={genre}
             scale={(settings.lyricStyle === "sing" ? 0.62 : 0.44) * settings.lyricSize}
             position={settings.lyricPosition}
             accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}

@@ -12,8 +12,10 @@ const { default: worker } = await import("../worker/index.ts");
 
 // No GitHub release unless a test publishes one.
 let published: unknown = null;
+let offline = false;
 globalThis.fetch = (async (input: RequestInfo | URL) => {
   const url = String(input);
+  if (offline) throw new TypeError("network down");
   if (url.endsWith("/releases/latest/download/latest.json")) {
     return published ? Response.json(published) : new Response("Not Found", { status: 404 });
   }
@@ -86,6 +88,15 @@ test("/api/dl falls through to R2 when assets answer with the SPA page", async (
   assert.equal(await res.text(), "MZ-r2");
 });
 
+test("a failed GitHub read is not the same as nothing published", async () => {
+  // Its own copy of the module, so nothing is remembered from the other tests.
+  const { latestRelease } = await import(`../worker/release.ts?${"fresh"}`);
+  offline = true;
+  assert.equal(await latestRelease(0), undefined);
+  offline = false;
+  assert.equal(await latestRelease(100_000), null);
+});
+
 // Last on purpose: the Worker remembers a published release for five minutes.
 test("/api/config keeps the stored config without a release, then lists a published one", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 120_000 });
@@ -126,5 +137,15 @@ test("/api/config keeps the stored config without a release, then lists a publis
   const { res, counted } = await download(spaFallback());
   assert.equal(await res.text(), "MZ-release");
   assert.equal(res.headers.get("content-disposition"), 'attachment; filename="Lumos-Windows-Setup.exe"');
+  assert.equal(res.headers.get("x-lumos-sha256"), "a".repeat(64));
   assert.equal(counted, true);
+
+  offline = true; // The release is known, but its file can't be fetched: serve and describe the older one.
+  const { res: older } = await download(spaFallback(), "MZ-r2");
+  assert.equal(await older.text(), "MZ-r2");
+  assert.equal(older.headers.get("x-lumos-sha256"), null);
+  assert.equal(
+    older.headers.get("content-disposition"),
+    `attachment; filename="${DEFAULT_APP_CONFIG.installerFilename}"`,
+  );
 });

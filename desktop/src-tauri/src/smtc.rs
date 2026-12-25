@@ -31,6 +31,9 @@ pub struct NowPlayingPayload {
     pub updated_at_ms: i64,
 }
 
+/// Album name the Controls window gives its own local playback (see useSong.ts), so readers can skip it.
+pub(crate) const OWN_ALBUM: &str = "Lumos local file";
+
 pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -40,10 +43,12 @@ pub(crate) fn now_ms() -> i64 {
 
 #[cfg(target_os = "windows")]
 mod win {
-    use super::{now_ms, NowPlayingPayload};
+    use super::{now_ms, NowPlayingPayload, OWN_ALBUM};
     use base64::Engine;
     use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSession as Session,
         GlobalSystemMediaTransportControlsSessionManager,
+        GlobalSystemMediaTransportControlsSessionMediaProperties as MediaProperties,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus,
     };
     use windows::Storage::Streams::{Buffer, InputStreamOptions};
@@ -91,20 +96,20 @@ mod win {
                     if let Ok(status) = info.PlaybackStatus() {
                         if status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
                         {
-                            chosen = Some(s);
-                            break;
+                            chosen = media_properties(&s).map(|props| (s, props));
+                            if chosen.is_some() {
+                                break;
+                            }
                         }
                     }
                 }
             }
 
-            let session = chosen.or_else(|| self.manager.GetCurrentSession().ok())?;
+            let (session, props) = chosen.or_else(|| {
+                let s = self.manager.GetCurrentSession().ok()?;
+                media_properties(&s).map(|props| (s, props))
+            })?;
             let source_app = session.SourceAppUserModelId().ok().map(|s| s.to_string());
-            let props = session
-                .TryGetMediaPropertiesAsync()
-                .ok()?
-                .get()
-                .ok()?;
 
             let title = props.Title().map(|s| s.to_string()).unwrap_or_default();
             let artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
@@ -220,9 +225,14 @@ mod win {
         }
     }
 
-    fn read_thumbnail(
-        props: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties,
-    ) -> Option<String> {
+    /// What the session plays, or None when it is unreadable or our own local file.
+    fn media_properties(session: &Session) -> Option<MediaProperties> {
+        let props = session.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
+        let ours = props.AlbumTitle().is_ok_and(|album| album.to_string() == OWN_ALBUM);
+        (!ours).then_some(props)
+    }
+
+    fn read_thumbnail(props: &MediaProperties) -> Option<String> {
         let thumb_ref = props.Thumbnail().ok()?;
         let stream = thumb_ref.OpenReadAsync().ok()?.get().ok()?;
         let size = stream.Size().ok()?;
@@ -394,6 +404,7 @@ pub fn spawn_smtc_loop(
         let mut last_emitted_track = String::new();
         let mut last_emitted_thumb: Option<String> = None;
         let mut last_payload: Option<NowPlayingPayload> = None;
+        let mut empty_polls = 0;
         while running.load(Ordering::Relaxed) {
             if !reader.as_ref().is_some_and(|r| r.is_alive()) {
                 reader = platform::Reader::new().ok();
@@ -405,6 +416,7 @@ pub fn spawn_smtc_loop(
                     *guard = payload.clone();
                 }
                 if let Some(mut p) = payload {
+                    empty_polls = 0;
                     let track_key = format!(
                         "{}|{}|{}",
                         p.source_app.as_deref().unwrap_or(""),
@@ -431,11 +443,16 @@ pub fn spawn_smtc_loop(
                     }
                 } else if let Some(p) = last_payload.as_mut().filter(|p| p.playing) {
                     // The player quit mid-song: pause, or the lyrics would keep scrolling.
-                    let now = now_ms();
-                    p.position += (now - p.updated_at_ms) as f64 / 1000.0;
-                    p.updated_at_ms = now;
-                    p.playing = false;
-                    let _ = app.emit("now-playing", p.clone());
+                    // One empty poll is normal between songs, so look again before believing it.
+                    sleep_ms = 500;
+                    empty_polls += 1;
+                    if empty_polls >= 2 {
+                        let now = now_ms();
+                        p.position += (now - p.updated_at_ms) as f64 / 1000.0;
+                        p.updated_at_ms = now;
+                        p.playing = false;
+                        let _ = app.emit("now-playing", p.clone());
+                    }
                 }
             }
             // Sleep in small slices so shutdown is near-instant.

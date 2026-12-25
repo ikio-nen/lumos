@@ -76,7 +76,18 @@ export type Hit = {
 export const hitKind = (h: Hit): "words" | "lines" | "plain" | "none" =>
   h.hasWordSync ? "words" : h.hasSyncedLyrics || h.syncedLyrics ? "lines" : h.hasPlainLyrics || h.plainLyrics ? "plain" : "none";
 
-export const normTitle = (s = "") => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)|\[.*?\]|\s(feat|ft)\..*$/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+/**
+ * A title or artist reduced to what matters for comparing. Keeps letters of every script, and never turns a real name
+ * into "": a blank would make different songs look the same.
+ */
+export function normTitle(s = ""): string {
+  const plain = s.toLowerCase().normalize("NFKD")
+    .replace(/[\u0300-\u036f\u200b-\u200d]/g, "") // accents and invisible joiners
+    .replace(/\(.*?\)|\[.*?\]|\s(feat|ft)\..*$/g, "")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+    .trim();
+  return plain || s.trim().toLowerCase();
+}
 
 /** Pick the best record for a song we know: word timing first, then line timing, then the closest length and title. */
 export function pickHit(hits: Hit[], want: { title?: string; artist?: string; duration?: number }): Hit | null {

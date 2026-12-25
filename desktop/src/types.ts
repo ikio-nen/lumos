@@ -19,7 +19,24 @@ export type LyricPosition =
   | "bottom-right";
 export type LyricColorMode = "tint" | "white" | "gradient" | "cycle" | "prism";
 export type GlowMode = "backlit" | "classic" | "aurora" | "pulse" | "spectrum" | "prism" | "cinema";
-export type FontPack = "auto" | "calm" | "poster" | "mono" | "serif" | "round";
+export type FontPack =
+  | "auto"
+  | "calm"
+  | "poster"
+  | "mono"
+  | "serif"
+  | "round"
+  | "bebas"
+  | "montserrat"
+  | "poppins"
+  | "grotesk"
+  | "righteous"
+  | "caveat"
+  | "dela"
+  | "marker"
+  | "dmsans"
+  | "sacramento"
+  | "oswald";
 
 export interface AudioBands {
   level: number;

@@ -16,7 +16,7 @@ import {
   tokenPrefix,
   verifyDownloadPayload,
 } from "./crypto";
-import { latestRelease, WINDOWS_INSTALLER, type Release } from "./release";
+import { latestRelease, openReleaseFile, WINDOWS_INSTALLER, type Release } from "./release";
 import {
   ACCESS_COOKIE,
   handleSpotifyAlbums,
@@ -113,7 +113,7 @@ async function getAppConfig(env: Env): Promise<AppConfig> {
 }
 
 /** The published release wins over the stored config for everything it describes. */
-function withRelease(cfg: AppConfig, release: Release | null): AppConfig {
+function withRelease(cfg: AppConfig, release: Release | null | undefined): AppConfig {
   const installer = release?.files.find((f) => f.name === WINDOWS_INSTALLER);
   if (!release || !installer) return cfg;
   return {
@@ -268,7 +268,8 @@ async function handlePublicConfig(env: Env): Promise<Response> {
     installerSizeBytes: cfg.installerSizeBytes,
     releaseNotes: cfg.releaseNotes,
     maintenanceMode: cfg.maintenanceMode,
-    downloads: release?.files ?? [],
+    // null: GitHub could not be read, so the site keeps its direct links. []: nothing is published.
+    downloads: release === undefined ? null : (release?.files ?? []),
     lrclibBase: env.LRCLIB_BASE || "https://lrclib.net",
   });
 }
@@ -445,7 +446,8 @@ async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<R
   }
 
   const release = await latestRelease();
-  const cfg = withRelease(await getAppConfig(env), release);
+  // Describes the configured installer, until the published one turns out to be what we serve.
+  let cfg = await getAppConfig(env);
   const row = await env.DB.prepare("SELECT * FROM tokens WHERE id = ? LIMIT 1")
     .bind(tokenId)
     .first<TokenRow>();
@@ -477,7 +479,6 @@ async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<R
     return err("Token is no longer active.", 403, state);
   }
 
-  const safeFilename = cfg.installerFilename.replace(/[^a-zA-Z0-9._-]/g, "_") || "Lumos-Setup.exe";
   const headers = new Headers();
   let streamBody: ReadableStream | null = null;
   let sizeBytes: number | null = null;
@@ -486,14 +487,14 @@ async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<R
   // Lumos 0.2.0 updates itself through this route, so it must keep working.
   const installer = release?.files.find((f) => f.name === WINDOWS_INSTALLER);
   if (installer && !buildConfig.releaseKey) {
-    const upstream = await fetch(installer.url, { headers: { "user-agent": "lumos-worker" } });
-    if (upstream.ok && upstream.body) {
-      streamBody = upstream.body;
+    streamBody = await openReleaseFile(installer.url);
+    if (streamBody) {
       sizeBytes = installer.size;
+      cfg = withRelease(cfg, release);
     }
   }
 
-  // Without a release: serve the gated Workers Static Asset from /_private/.
+  // Without a release, or when GitHub fails: serve the gated Workers Static Asset from /_private/.
   // Direct HTTP requests to /_private/* are blocked with 404 in fetch().
   const cleanKey = r2Key.replace(/^\/+/, "");
   if (!streamBody && !cleanKey.includes("..")) {
@@ -558,6 +559,7 @@ async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<R
     req,
   });
 
+  const safeFilename = cfg.installerFilename.replace(/[^a-zA-Z0-9._-]/g, "_") || "Lumos-Setup.exe";
   headers.set("content-type", "application/octet-stream");
   headers.set("content-disposition", `attachment; filename="${safeFilename}"`);
   if (sizeBytes !== null) headers.set("content-length", String(sizeBytes));

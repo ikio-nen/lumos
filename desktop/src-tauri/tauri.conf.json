@@ -27,6 +27,7 @@
       },
       {
         "label": "controls",
+        "dragDropEnabled": false,
         "title": "Lumos",
         "width": 1120,
         "height": 700,

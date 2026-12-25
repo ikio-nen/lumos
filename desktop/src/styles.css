@@ -1,4 +1,4 @@
-/* Local OFL-1.1 woff2 fonts (100% offline, zero CDN requests, ~131 KB total) */
+/* Local woff2 fonts (100% offline, zero CDN requests, ~338 KB total). Licences: public/fonts/OFL-NOTICE.txt */
 @font-face {
   font-family: "Manrope";
   src: url("/fonts/manrope-latin.woff2") format("woff2");
@@ -40,6 +40,95 @@
   font-weight: 800;
   font-style: normal;
   font-display: swap;
+}
+/* size-adjust evens out how big the lyric fonts look next to Manrope. */
+@font-face {
+  font-family: "Bebas Neue";
+  src: url("/fonts/bebas-neue-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 125%;
+}
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/montserrat-latin.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 90%;
+}
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/poppins-latin.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 94%;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/fonts/space-grotesk-latin.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 96%;
+}
+@font-face {
+  font-family: "Righteous";
+  src: url("/fonts/righteous-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 100%;
+}
+@font-face {
+  font-family: "Caveat";
+  src: url("/fonts/caveat-latin.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 135%;
+}
+@font-face {
+  font-family: "Dela Gothic One";
+  src: url("/fonts/dela-gothic-one-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 84%;
+}
+@font-face {
+  font-family: "Permanent Marker";
+  src: url("/fonts/permanent-marker-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 92%;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans-latin.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 100%;
+}
+@font-face {
+  font-family: "Sacramento";
+  src: url("/fonts/sacramento-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 150%;
+}
+@font-face {
+  font-family: "Oswald";
+  src: url("/fonts/oswald-latin.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 102%;
 }
 
 @property --edge-top {
@@ -751,7 +840,7 @@ body,
   }
 }
 
-/* ---------- Five OFL font packs (latin woff2 + Devanagari/Bangla system fallback) ---------- */
+/* ---------- Lyric fonts (latin woff2 + Devanagari/Bangla system fallback) ---------- */
 .fp-calm {
   --fp-family: "Manrope", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
   --fp-weight: 600;
@@ -782,7 +871,77 @@ body,
   --fp-tracking: -0.02em;
   --fp-transform: none;
 }
+.fp-bebas {
+  --fp-family: "Bebas Neue", "Anton", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", Impact, sans-serif;
+  --fp-weight: 400;
+  --fp-tracking: 0.01em;
+  --fp-transform: none;
+}
+.fp-montserrat {
+  --fp-family: "Montserrat", "Poppins", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+  --fp-weight: 700;
+  --fp-tracking: -0.03em;
+  --fp-transform: none;
+}
+.fp-poppins {
+  --fp-family: "Poppins", "DM Sans", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+  --fp-weight: 600;
+  --fp-tracking: -0.03em;
+  --fp-transform: none;
+}
+.fp-grotesk {
+  --fp-family: "Space Grotesk", "Anton", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+  --fp-weight: 600;
+  --fp-tracking: -0.03em;
+  --fp-transform: none;
+}
+.fp-righteous {
+  --fp-family: "Righteous", "Montserrat", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+  --fp-weight: 400;
+  --fp-tracking: -0.01em;
+  --fp-transform: none;
+}
+.fp-caveat {
+  --fp-family: "Caveat", "Sacramento", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", cursive;
+  --fp-weight: 700;
+  --fp-tracking: 0;
+  --fp-transform: none;
+}
+.fp-dela {
+  --fp-family: "Dela Gothic One", "Space Grotesk", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+  --fp-weight: 400;
+  --fp-tracking: -0.02em;
+  --fp-transform: none;
+}
+.fp-marker {
+  --fp-family: "Permanent Marker", "Oswald", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", cursive;
+  --fp-weight: 400;
+  --fp-tracking: 0;
+  --fp-transform: none;
+}
+.fp-dmsans {
+  --fp-family: "DM Sans", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif;
+  --fp-weight: 600;
+  --fp-tracking: -0.025em;
+  --fp-transform: none;
+}
+.fp-sacramento {
+  --fp-family: "Sacramento", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", cursive;
+  --fp-weight: 400;
+  --fp-tracking: 0;
+  --fp-transform: none;
+}
+.fp-oswald {
+  --fp-family: "Oswald", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", Impact, sans-serif;
+  --fp-weight: 600;
+  --fp-tracking: -0.01em;
+  --fp-transform: none;
+}
 
+/* Some styles ask for 700-800: never let the browser smear a font that has a single weight. */
+.stage-lyrics {
+  font-synthesis-weight: none;
+}
 .stage-lyrics .sing-line,
 .stage-lyrics .sing-next,
 .stage-lyrics .poster-word,
@@ -822,6 +981,14 @@ body,
 }
 .stage-lyrics.fp-poster .poster-row {
   gap: calc(clamp(20px, 2.6vw, 42px) * var(--lyric-scale, 1));
+}
+/* Sacramento's long tails need room, or they run into the line below. */
+.stage-lyrics.fp-sacramento .sing-line {
+  line-height: 1.4;
+}
+.stage-lyrics.fp-sacramento .poster-word,
+.stage-lyrics.fp-sacramento .stack-item {
+  line-height: 1.3;
 }
 .stage-lyrics.fp-mono .t-bubble {
   font-size: calc(clamp(15px, 1.35vw, 20px) * var(--lyric-scale, 1));

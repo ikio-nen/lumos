@@ -20,13 +20,16 @@ export function SettingsPanel({
     void invoke<MonitorInfo[]>("list_monitors").then(setMonitors).catch(() => {});
   }, []);
 
-  const updateText = updates.busy
-    ? "Checking for updates"
-    : updates.available
-      ? `Version ${updates.latest} is ready. You have ${VERSION}.`
-      : updates.checked
-        ? `Version ${VERSION} is up to date.`
-        : `Version ${VERSION}`;
+  const updateText =
+    updates.busy === "downloading"
+      ? "Downloading the update"
+      : updates.busy
+        ? "Checking for updates"
+        : updates.available
+          ? `Version ${updates.latest} is ready. You have ${VERSION}.`
+          : updates.checked
+            ? `Version ${VERSION} is up to date.`
+            : `Version ${VERSION}`;
 
   return (
     <>
@@ -114,19 +117,17 @@ export function SettingsPanel({
       <Group title="Updates">
         <Row label={<span role="status">{updateText}</span>} hint={updates.message ?? (updates.available ? updates.notes : null)}>
           {updates.available ? (
-            <Button kind="primary" disabled={updates.busy} onClick={() => void updates.install()}>
+            <Button kind="primary" disabled={updates.busy !== null} onClick={() => void updates.install()}>
               {PLATFORM === "windows" ? "Download and install" : "Get the update"}
             </Button>
           ) : (
-            <Button disabled={updates.busy} onClick={() => void updates.check()}>
+            <Button disabled={updates.busy !== null} onClick={() => void updates.check()}>
               Check now
             </Button>
           )}
         </Row>
         <Row label="Lumos website">
-          <Button onClick={() => void invoke("open_external_url", { url: `${updates.site}/download` }).catch(() => {})}>
-            Open
-          </Button>
+          <Button onClick={updates.openSite}>Open</Button>
         </Row>
       </Group>
 

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseLrc, lineAt, spreadPlain, guessFromFilename, pickHit, clock, fromLyricsfile, withWords, wordsAt, type Hit } from "../lib/lrc.ts";
+import * as desktop from "../desktop/src/lib/lrc.ts";
+import { parseLrc, lineAt, spreadPlain, guessFromFilename, pickHit, clock, fromLyricsfile, normTitle, withWords, wordsAt, type Hit } from "../lib/lrc.ts";
 
 test("parses stamps, sorts, keeps one gap marker", () => {
   const l = parseLrc("[ar:x]\n[00:05.50]second\n[00:01.00]first\n[00:09.00]\n[00:10.00]\n[01:02.25]later\n");
@@ -66,4 +67,21 @@ test("estimated words stay inside the line and in order", () => {
   assert.ok(a.words!.every((w, i, all) => i === 0 || w.t > all[i - 1].t));
   assert.ok(a.words![3].t < 12, "a short line is sung quickly, not over the whole gap");
   assert.equal(b.words?.length, 1);
+});
+
+test("titles in any script stay distinct", () => {
+  // The website and the desktop app each have a copy.
+  for (const norm of [normTitle, desktop.normTitle]) {
+    const titles = ["केसरिया", "तुम ही हो", "আমার সোনার বাংলা", "তুমি", "தமிழ்", "夜に駆ける", "사랑", "Катюша", "÷", "+", "(What)"];
+    assert.equal(new Set(titles.map(norm)).size, titles.length);
+    assert.ok(titles.every((t) => norm(t)));
+    assert.equal(norm("Beyoncé – Déjà Vu (Live) feat. Jay-Z"), "beyonce deja vu", "Latin titles compare as before");
+    assert.equal(norm("क़िस्मत"), norm("क़िस्मत".normalize("NFC")));
+    assert.equal(norm(""), "");
+  }
+});
+
+test("pickHit matches a title in its own script", () => {
+  const h = (id: number, trackName: string): Hit => ({ id, trackName, artistName: "अरिजीत सिंह", duration: 200, hasSyncedLyrics: true });
+  assert.equal(pickHit([h(1, "तुम ही हो"), h(2, "केसरिया")], { title: "केसरिया", artist: "अरिजीत सिंह", duration: 200 })?.id, 2);
 });

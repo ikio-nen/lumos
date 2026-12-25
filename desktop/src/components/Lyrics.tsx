@@ -3,14 +3,8 @@
 // MIT License — Lumos (derived from VedSoni-dev/backlit)
 import type { CSSProperties } from "react";
 import type { Line } from "../lib/lrc";
+import { fontFor } from "../lib/songFont";
 import type { FontPack, LyricPosition, LyricStyle } from "../types";
-
-function resolveFontPack(style: LyricStyle, pack: FontPack): Exclude<FontPack, "auto"> {
-  if (pack !== "auto") return pack;
-  if (style === "poster") return "poster";
-  if (style === "thread") return "mono";
-  return "calm";
-}
 
 /** Deterministic PRNG (mulberry32) so randomized layouts stay stable during a line. */
 function seededRng(seed: number): () => number {
@@ -37,6 +31,7 @@ export function Lyrics({
   sung,
   style,
   fontPack = "auto",
+  genre,
   scale,
   position,
   meta,
@@ -48,6 +43,7 @@ export function Lyrics({
   wordProgress?: number;
   style: LyricStyle;
   fontPack?: FontPack;
+  genre?: string | null;
   scale: number;
   position: LyricPosition;
   meta?: string;
@@ -56,7 +52,7 @@ export function Lyrics({
   if (style === "off" || !lines.length) return null;
 
   const posClass = `pos-${position}`;
-  const fpClass = `fp-${resolveFontPack(style, fontPack)}`;
+  const fpClass = `fp-${fontFor(style, fontPack, genre)}`;
   const customStyle = {
     "--lyric-scale": scale,
     "--lyric-accent": accent ?? "#b06cd9",

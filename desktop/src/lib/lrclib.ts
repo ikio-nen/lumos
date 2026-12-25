@@ -65,22 +65,50 @@ async function httpGetJson<T>(url: string): Promise<{ data: T | null; transport:
   }
 }
 
-export async function fetchCoverFromItunes(title: string, artist: string): Promise<string | null> {
+type ItunesMatch = { cover: string | null; genre: string | null };
+// ponytail: only the last few songs are kept, enough for the cover and the genre of one song to share a request.
+const itunesLookups = new Map<string, Promise<ItunesMatch>>();
+
+export function findOnItunes(title: string, artist: string): Promise<ItunesMatch> {
+  const key = `${artist}|${title}`;
+  let lookup = itunesLookups.get(key);
+  if (!lookup) {
+    lookup = searchItunes(title, artist).then((match) => {
+      if (match) return match;
+      itunesLookups.delete(key); // no answer: ask again next time
+      return { cover: null, genre: null };
+    });
+    if (itunesLookups.size >= 20) itunesLookups.clear();
+    itunesLookups.set(key, lookup);
+  }
+  return lookup;
+}
+
+export const fetchCoverFromItunes = async (title: string, artist: string) => (await findOnItunes(title, artist)).cover;
+
+/** Null when iTunes could not be reached. */
+async function searchItunes(title: string, artist: string): Promise<ItunesMatch | null> {
   try {
     const q = `${stripFeat(title)} ${isLikelyChannelName(artist) ? "" : artist}`.trim();
-    if (!q) return null;
+    if (!q) return { cover: null, genre: null };
     const url = `https://itunes.apple.com/search?media=music&entity=song&limit=10&term=${encodeURIComponent(q)}`;
     const { data } = await httpGetJson<{
-      results?: { trackName: string; artistName: string; artworkUrl100?: string }[];
+      results?: { trackName: string; artistName: string; artworkUrl100?: string; primaryGenreName?: string }[];
     }>(url);
-    if (!data?.results?.length) return null;
+    if (!data) return null;
+    const results = data.results ?? [];
     const t = normTitle(stripFeat(title));
     const a = isLikelyChannelName(artist) ? "" : (normTitle(artist).split(" ")[0] ?? "");
-    const hit =
-      data.results.find((x) => normTitle(x.trackName) === t && (!a || normTitle(x.artistName).includes(a))) ??
-      data.results.find((x) => normTitle(x.trackName).includes(t) && (!a || normTitle(x.artistName).includes(a))) ??
-      data.results[0];
-    return hit?.artworkUrl100 ? hit.artworkUrl100.replace(/\/\d+x\d+bb\./, "/500x500bb.") : null;
+    const byArtist = results.filter((x) => !a || normTitle(x.artistName).includes(a));
+    const exact = byArtist.find((x) => normTitle(x.trackName) === t);
+    const close = byArtist.find((x) => normTitle(x.trackName).includes(t));
+    const cover = (exact ?? close ?? results[0])?.artworkUrl100;
+    // A wrong cover is only a wrong cover, but a wrong genre picks a wrong font: skip it unless the song is right.
+    const sure = t ? (exact ?? (a ? close : undefined)) : undefined;
+    return {
+      cover: cover ? cover.replace(/\/\d+x\d+bb\./, "/500x500bb.") : null,
+      genre: sure?.primaryGenreName ?? null,
+    };
   } catch {
     return null;
   }

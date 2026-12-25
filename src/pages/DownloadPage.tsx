@@ -17,7 +17,8 @@ type PublicConfig = {
   latestVersion: string;
   releaseNotes: string;
   maintenanceMode: boolean;
-  downloads: { name: string; size: number; sha256: string; url: string }[];
+  /** Empty when nothing is published, null when the server could not check. */
+  downloads: { name: string; size: number; sha256: string; url: string }[] | null;
 };
 
 const fmtBytes = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -92,7 +93,8 @@ export function DownloadPage({ user }: { user: AuthUser | null }) {
   const main = isDesktop(os) ? defaultDownload(os) : null;
   const mainFile = main && file(main.name);
   const paused = cfg?.maintenanceMode ?? false;
-  const unpublished = cfg !== null && !cfg.downloads?.length;
+  const unpublished = cfg?.downloads?.length === 0;
+  const release = cfg?.downloads ? cfg : null; // otherwise the version and notes may be out of date
 
   return (
     <div>
@@ -154,7 +156,7 @@ export function DownloadPage({ user }: { user: AuthUser | null }) {
                     Download for {OS_NAMES[main.os]}
                   </a>
                   <span className="mono dl-meta">
-                    {[cfg && `v${cfg.latestVersion}`, main.ext, mainFile && fmtBytes(mainFile.size)]
+                    {[release && `v${release.latestVersion}`, main.ext, mainFile && fmtBytes(mainFile.size)]
                       .filter(Boolean)
                       .join(", ")}
                   </span>
@@ -176,7 +178,7 @@ export function DownloadPage({ user }: { user: AuthUser | null }) {
                 <p>We couldn&rsquo;t tell which one you&rsquo;re on.</p>
               </>
             )}
-            {cfg?.releaseNotes && <p style={{ marginTop: 12 }}>{cfg.releaseNotes}</p>}
+            {release?.releaseNotes && <p style={{ marginTop: 12 }}>{release.releaseNotes}</p>}
           </div>
 
           <div className="card" style={{ marginBottom: 18 }}>

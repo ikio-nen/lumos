@@ -8,13 +8,19 @@ import type { AppSettings, AudioBands, NowPlayingPayload, SmtcStatus } from "../
 import { parseChordPro, type ParsedChordSheet } from "./chords";
 import { guessFromFilename, parseLrc, withWords, type Line } from "./lrc";
 import { fetchCoverFromItunes, lookupLyricsAndArt, type LyricsDiagnostics } from "./lrclib";
-import { ZERO_BANDS, type LocalTrackEvent } from "./playback";
+import { PLATFORM } from "./platform";
+import { usePlayerArt, ZERO_BANDS, type LocalTrackEvent } from "./playback";
 import { cleanMediaMetadata, isBrowserPlayer } from "./titleClean";
+import { useGenre } from "./useGenre";
 
 export type LyricsKind = "words" | "lines" | "estimated" | "none" | "loading";
 
 const AUDIO_FILE = /\.(mp3|m4a|flac|wav|ogg|oga|opus|mp4|webm)$/i;
 const CHORD_FILE = /\.(cho|chopro|crd|chordpro)$/i;
+/** Marks our own playback in the system's media controls. The native readers skip it; keep in step with smtc.rs. */
+const OWN_ALBUM = "Lumos local file";
+/** On Windows, Spotify's thumbnail bakes a large logo bar under the cover. */
+const hasLogoBar = (song: NowPlayingPayload) => PLATFORM === "windows" && /spotify/i.test(song.sourceApp ?? "");
 
 export function useSong(settings: AppSettings, patch: (change: Partial<AppSettings>) => void, showChords: () => void) {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -22,6 +28,10 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
   const audioBandsRef = useRef<AudioBands>({ ...ZERO_BANDS });
   const lookupKey = useRef("");
   const fileRef = useRef<Omit<LocalTrackEvent, "position" | "playing"> | null>(null);
+  const otherPlaying = useRef(false);
+  /** Lyrics the user gave us with the file. They win over looked-up ones, except for a search by hand. */
+  const ownLines = useRef<Line[] | null>(null);
+  const opened = useRef(0);
 
   const [np, setNp] = useState<NowPlayingPayload | null>(null);
   const [local, setLocal] = useState<LocalTrackEvent | null>(null);
@@ -40,9 +50,39 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
     void invoke<SmtcStatus>("get_smtc_status").then(setStatus).catch(() => {});
   }, []);
 
+  const playerArt = usePlayerArt(local ? null : (np?.thumbnailDataUrl ?? null), setArtColors, setArtEdges);
+
+  /** Tell the overlay about the local file, now and whenever it plays, pauses or jumps. */
+  const announceFile = useCallback(() => {
+    const audio = audioRef.current;
+    if (!fileRef.current || !audio) return;
+    const track: LocalTrackEvent = { ...fileRef.current, position: audio.currentTime, playing: !audio.paused };
+    setLocal(track);
+    void emit("local-track", track).catch(() => {});
+  }, []);
+
+  /** Close the local file, here and in the overlay. */
+  const closeFile = useCallback(() => {
+    const audio = audioRef.current;
+    if (!fileRef.current || !audio) return;
+    fileRef.current = null; // first, so the pause event below announces nothing
+    ownLines.current = null;
+    audio.pause();
+    URL.revokeObjectURL(audio.src);
+    audio.removeAttribute("src");
+    audio.load();
+    if (navigator.mediaSession) navigator.mediaSession.metadata = null;
+    setLocal(null);
+    void emit("local-track", null).catch(() => {});
+  }, []);
+
   useEffect(() => {
     void invoke<NowPlayingPayload | null>("get_now_playing")
-      .then((p) => p && setNp(p))
+      .then((p) => {
+        if (!p) return;
+        otherPlaying.current = p.playing;
+        setNp(p);
+      })
       .catch(() => {});
     const unlistenNp = listen<NowPlayingPayload>("now-playing", ({ payload }) => {
       setNp((prev) => {
@@ -50,10 +90,10 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
           prev && prev.title === payload.title && prev.artist === payload.artist && prev.sourceApp === payload.sourceApp;
         return { ...payload, thumbnailDataUrl: payload.thumbnailDataUrl ?? (sameSong ? prev.thumbnailDataUrl : null) };
       });
-      if (payload.playing && payload.title) {
-        audioRef.current?.pause();
-        setLocal(null);
-      }
+      // Another player takes over when it starts, or when our file is paused while it plays.
+      const started = payload.playing && !otherPlaying.current;
+      otherPlaying.current = payload.playing;
+      if (started || (payload.playing && audioRef.current?.paused)) closeFile();
     });
     const unlistenLevel = listen<number>("audio-level", (e) => {
       audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
@@ -67,14 +107,20 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
       void unlistenLevel.then((stop) => stop()).catch(() => {});
       void unlistenBands.then((stop) => stop()).catch(() => {});
     };
-  }, []);
+  }, [closeFile]);
 
   useEffect(refreshStatus, [np?.sourceApp, refreshStatus]);
 
   const lookup = useCallback(
-    (title: string, artist: string, song: NowPlayingPayload | null, byHand = false) => {
+    (
+      title: string,
+      artist: string,
+      song: Pick<NowPlayingPayload, "duration" | "thumbnailDataUrl" | "sourceApp"> | null,
+      byHand = false,
+    ) => {
       const key = lookupKey.current;
-      setLyricsKind("loading");
+      if (byHand) ownLines.current = null;
+      setLyricsKind(ownLines.current ? "lines" : "loading");
       void lookupLyricsAndArt({
         title,
         artist,
@@ -84,16 +130,24 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
         bypassCache: byHand,
       }).then((found) => {
         if (lookupKey.current !== key) return; // the song changed while we were searching
-        setLines(found.lines);
-        setLyricsKind(found.kind);
+        const file = fileRef.current;
+        const lines = ownLines.current ?? found.lines;
+        setLines(lines);
+        setLyricsKind(ownLines.current ? "lines" : found.kind);
         setDiagnostics(found.diagnostics ?? null);
-        if (found.colors?.length) setArtColors(found.colors);
-        setArtEdges(found.edgeColors?.length === 4 ? found.edgeColors : null);
-        if (found.artUrl && /^https?:\/\//i.test(found.artUrl)) setCoverUrl(found.artUrl);
-        if (byHand) void emit("manual-lyrics-override", { lines: found.lines, colors: found.colors }).catch(() => {});
+        const colors = !file && playerArt.current ? null : found.colors;
+        if (file || !playerArt.current) {
+          if (colors?.length) setArtColors(colors);
+          setArtEdges(!file && found.edgeColors?.length === 4 ? found.edgeColors : null);
+          if (found.artUrl && /^https?:\/\//i.test(found.artUrl)) setCoverUrl(found.artUrl);
+        }
+        if (file) {
+          Object.assign(file, { lines, colors: colors ?? file.colors });
+          announceFile();
+        } else if (byHand) void emit("manual-lyrics-override", { lines: found.lines, colors }).catch(() => {});
       });
     },
-    [],
+    [announceFile, playerArt],
   );
 
   useEffect(() => {
@@ -107,8 +161,7 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
     setCoverUrl(null);
     if (settings.resetSyncOnNextSong && settings.syncOffsetMs !== 0) patch({ syncOffsetMs: 0 });
     lookup(song.title, song.artist, np);
-    // On Windows, Spotify's thumbnail bakes a large logo bar under the cover; fetch clean 500x500 art.
-    if (/spotify/i.test(np.sourceApp ?? "")) {
+    if (hasLogoBar(np)) {
       void fetchCoverFromItunes(song.title, song.artist).then((url) => {
         if (lookupKey.current === key && url) setCoverUrl(url);
       });
@@ -127,15 +180,6 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
     setChordSheet(text.trim() ? parseChordPro(text) : null);
   }, []);
 
-  /** Tell the overlay about the local file, now and whenever it plays, pauses or jumps. */
-  const announceFile = useCallback(() => {
-    const audio = audioRef.current;
-    if (!fileRef.current || !audio) return;
-    const track: LocalTrackEvent = { ...fileRef.current, position: audio.currentTime, playing: !audio.paused };
-    setLocal(track);
-    void emit("local-track", track).catch(() => {});
-  }, []);
-
   const openFiles = useCallback(
     async (files: File[]) => {
       const media = files.find((f) => f.type.startsWith("audio/") || AUDIO_FILE.test(f.name));
@@ -146,15 +190,15 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
         showChords();
         setFileMessage(`Chords added from ${chords.name}`);
       }
-      const ownLines = lrc ? withWords(parseLrc(await lrc.text())) : null;
+      const lrcLines = lrc ? withWords(parseLrc(await lrc.text())) : null;
       if (!media) {
-        if (ownLines && fileRef.current) {
-          fileRef.current.lines = ownLines;
-          setLines(ownLines);
+        if (lrcLines && fileRef.current) {
+          ownLines.current = fileRef.current.lines = lrcLines;
+          setLines(lrcLines);
           setLyricsKind("lines");
           announceFile();
           setFileMessage(`Lyrics added from ${lrc!.name}`);
-        } else if (ownLines) {
+        } else if (lrcLines) {
           setFileMessage("Add the song file together with its .lrc lyrics.");
         } else if (!chords) {
           setFileMessage("Lumos can't open that file. Choose a song, .lrc lyrics or a chord sheet.");
@@ -162,15 +206,18 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
         return;
       }
 
+      const opening = ++opened.current;
       setFileMessage(`Opening ${media.name}`);
       let { title, artist } = guessFromFilename(media.name);
       let duration = 0;
       let artUrl: string | null = null;
+      let genre: string | null = null;
       try {
         const tags = await parseBlob(media, { duration: true, skipPostHeaders: true });
         title = tags.common.title?.trim() || title;
         artist = tags.common.artist?.trim() || artist;
         duration = tags.format.duration ?? 0;
+        genre = tags.common.genre?.[0]?.trim() || null;
         const picture = tags.common.picture?.[0];
         if (picture) {
           artUrl = URL.createObjectURL(
@@ -181,29 +228,32 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
         // No readable tags: the file name has to do.
       }
 
-      const found = await lookupLyricsAndArt({ title, artist, duration, embeddedArt: artUrl });
-      const songLines = ownLines ?? found.lines;
-      lookupKey.current = `file|${media.name}`;
-      fileRef.current = { title, artist, duration, lines: songLines, artUrl, colors: found.colors };
-      setLines(songLines);
-      setLyricsKind(ownLines ? "lines" : found.kind);
-      setDiagnostics(found.diagnostics ?? null);
+      const audio = audioRef.current;
+      if (!audio || opened.current !== opening) return; // a newer file was opened meanwhile
+      lookupKey.current = `file|${opening}`;
+      ownLines.current = lrcLines;
+      fileRef.current = { title, artist, duration, lines: lrcLines ?? [], artUrl, colors: null, genre };
+      setLines(lrcLines ?? []);
+      setDiagnostics(null);
       setCoverUrl(null);
       setArtEdges(null);
-      if (found.colors) setArtColors(found.colors);
-      const audio = audioRef.current;
-      if (!audio) return;
       if (audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
-      audio.src = URL.createObjectURL(media);
-      try {
-        await audio.play();
-        setFileMessage(`Playing ${media.name}`);
-      } catch {
-        setFileMessage(`This computer can't play ${media.name}. Try an MP3 or M4A file.`);
+      if (navigator.mediaSession) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: OWN_ALBUM });
       }
+      audio.src = URL.createObjectURL(media);
+      const started = audio.play();
       announceFile();
+      lookup(title, artist, { duration, thumbnailDataUrl: artUrl, sourceApp: null });
+      let message = `Playing ${media.name}`;
+      try {
+        await started;
+      } catch {
+        message = `This computer can't play ${media.name}. Try an MP3 or M4A file.`;
+      }
+      if (opened.current === opening) setFileMessage(message);
     },
-    [announceFile, showChords, writeChords],
+    [announceFile, lookup, showChords, writeChords],
   );
 
   const act = useCallback(
@@ -218,6 +268,8 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
   );
 
   const cleaned = np?.title ? cleanMediaMetadata(np.title, np.artist) : null;
+  const { title = "", artist = "" } = local ?? cleaned ?? {};
+  const foundGenre = useGenre(title, artist, settings.fontPack === "auto" && !local?.genre);
   const player: Playback = local
     ? {
         title: local.title,
@@ -234,12 +286,14 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
     : {
         title: cleaned?.title ?? "",
         artist: cleaned?.artist || np?.album || "",
-        art: coverUrl || np?.thumbnailDataUrl || null,
+        art: (np && hasLogoBar(np) && coverUrl) || np?.thumbnailDataUrl || coverUrl,
         playing: Boolean(np?.playing),
         duration: np?.duration ?? 0,
         position: () => (np ? np.position + (np.playing ? Math.max(0, (Date.now() - np.updatedAtMs) / 1000) : 0) : 0),
         act,
       };
+
+  const fileSong = local && { duration: local.duration, thumbnailDataUrl: local.artUrl, sourceApp: null };
 
   return {
     audio: { ref: audioRef, onPlay: announceFile, onPause: announceFile, onSeeked: announceFile },
@@ -248,6 +302,7 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
     np,
     local,
     player,
+    genre: local?.genre ?? foundGenre,
     status,
     lines,
     lyricsKind,
@@ -261,12 +316,12 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
     writeChords,
     checkAgain: () => {
       refreshStatus();
-      if (!local && cleaned) lookup(cleaned.title, cleaned.artist, np, true);
+      if (local ? !ownLines.current : cleaned) lookup(title, artist, fileSong ?? np, true);
     },
     search: (query: string) => {
       const [first, ...rest] = query.split(/\s+[-–—]\s+/);
       const title = rest.length ? rest.join(" - ") : first;
-      lookup(title.trim(), rest.length ? first.trim() : "", np, true);
+      lookup(title.trim(), rest.length ? first.trim() : "", fileSong ?? np, true);
     },
   };
 }
