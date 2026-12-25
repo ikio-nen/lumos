@@ -4,11 +4,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { parseBlob } from "music-metadata";
 import type { Playback } from "../components/Player";
-import type { AppSettings, NowPlayingPayload, SmtcStatus } from "../types";
+import type { AppSettings, AudioBands, NowPlayingPayload, SmtcStatus } from "../types";
 import { parseChordPro, type ParsedChordSheet } from "./chords";
 import { guessFromFilename, parseLrc, withWords, type Line } from "./lrc";
 import { fetchCoverFromItunes, lookupLyricsAndArt, type LyricsDiagnostics } from "./lrclib";
-import type { LocalTrackEvent } from "./playback";
+import { ZERO_BANDS, type LocalTrackEvent } from "./playback";
 import { cleanMediaMetadata, isBrowserPlayer } from "./titleClean";
 
 export type LyricsKind = "words" | "lines" | "estimated" | "none" | "loading";
@@ -19,6 +19,7 @@ const CHORD_FILE = /\.(cho|chopro|crd|chordpro)$/i;
 export function useSong(settings: AppSettings, patch: (change: Partial<AppSettings>) => void, showChords: () => void) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const audioLevelRef = useRef(0);
+  const audioBandsRef = useRef<AudioBands>({ ...ZERO_BANDS });
   const lookupKey = useRef("");
   const fileRef = useRef<Omit<LocalTrackEvent, "position" | "playing"> | null>(null);
 
@@ -57,9 +58,14 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
     const unlistenLevel = listen<number>("audio-level", (e) => {
       audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
     });
+    const unlistenBands = listen<AudioBands>("audio-bands", ({ payload }) => {
+      audioBandsRef.current = payload;
+      audioLevelRef.current = Math.max(0, Math.min(1, payload.level));
+    });
     return () => {
       void unlistenNp.then((stop) => stop()).catch(() => {});
       void unlistenLevel.then((stop) => stop()).catch(() => {});
+      void unlistenBands.then((stop) => stop()).catch(() => {});
     };
   }, []);
 
@@ -238,6 +244,7 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
   return {
     audio: { ref: audioRef, onPlay: announceFile, onPause: announceFile, onSeeked: announceFile },
     audioLevelRef,
+    audioBandsRef,
     np,
     local,
     player,

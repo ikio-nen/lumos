@@ -1,7 +1,7 @@
 // Every choice the Controls window and full-screen lyrics offer.
 import { useCallback, useState } from "react";
 import type { StageTexture } from "../components/StageEffects";
-import type { AppSettings, FontPack, LyricColorMode, LyricStyle } from "../types";
+import type { AppSettings, FontPack, GlowMode, LyricColorMode, LyricStyle } from "../types";
 import { PRESETS } from "./palette";
 
 export type Option<T extends string> = { id: T; label: string; hint?: string };
@@ -53,10 +53,23 @@ export const BACKDROPS: Option<Backdrop>[] = [
   { id: "off", label: "Black", hint: "No artwork" },
 ];
 
+export const GLOW_MODES: Option<GlowMode>[] = [
+  { id: "aurora", label: "Aurora", hint: "Flowing waves" },
+  { id: "classic", label: "Orbit", hint: "Thin moving rim" },
+  { id: "pulse", label: "Pulse", hint: "Kicks on beat" },
+  { id: "spectrum", label: "Edges", hint: "Bass & treble bars" },
+  { id: "prism", label: "Prism", hint: "Liquid shimmer" },
+  { id: "cinema", label: "Halo", hint: "Wide soft glow" },
+];
+
 export const EFFECTS: Option<StageTexture>[] = [
   { id: "none", label: "None" },
   { id: "rain", label: "Rain" },
   { id: "dust", label: "Dust" },
+  { id: "fireflies", label: "Fireflies" },
+  { id: "snow", label: "Snow" },
+  { id: "stars", label: "Starfield" },
+  { id: "vinyl", label: "Vinyl" },
   { id: "grain", label: "Film grain" },
   { id: "aurora", label: "Aurora" },
   { id: "scanlines", label: "Scan lines" },

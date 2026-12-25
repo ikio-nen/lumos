@@ -500,8 +500,10 @@ export function ListenPage({
           </div>
 
           {spError && (
-            <div className="notice err" style={{ marginBottom: 10 }}>
-              {spError}
+            <div className="notice warn" style={{ marginBottom: 10 }}>
+              {spError.includes("403")
+                ? "Spotify blocked this request (Development Mode requires your Spotify email on the app's User Management list, plus an active Premium app owner). Desktop lyrics work directly without Spotify login."
+                : spError}
             </div>
           )}
 
@@ -598,8 +600,39 @@ export function ListenPage({
                 </div>
               )}
               {spTrack && (
-                <div className="notice" style={{ marginTop: 10 }}>
-                  {spTrack.last ? "Last played" : spTrack.playing ? "Playing" : "Paused"}: <strong>{spTrack.title}</strong> by {spTrack.artist}
+                <div
+                  className="notice"
+                  style={{
+                    marginTop: 10,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                  }}
+                >
+                  {spTrack.art && (
+                    <img
+                      src={spTrack.art}
+                      alt=""
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: 8,
+                        objectFit: "cover",
+                        boxShadow: "0 6px 20px color-mix(in srgb, var(--accent-1) 42%, transparent)",
+                      }}
+                    />
+                  )}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--dim)" }}>
+                      {spTrack.last ? "Last played" : spTrack.playing ? "Playing now" : "Paused"}
+                    </div>
+                    <div style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {spTrack.title}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {spTrack.artist}
+                    </div>
+                  </div>
                 </div>
               )}
 

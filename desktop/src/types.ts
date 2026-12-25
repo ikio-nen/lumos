@@ -18,7 +18,16 @@ export type LyricPosition =
   | "bottom"
   | "bottom-right";
 export type LyricColorMode = "tint" | "white" | "gradient" | "cycle" | "prism";
+export type GlowMode = "classic" | "aurora" | "pulse" | "spectrum" | "prism" | "cinema";
 export type FontPack = "auto" | "calm" | "poster" | "mono" | "serif" | "round";
+
+export interface AudioBands {
+  level: number;
+  bass: number;
+  mid: number;
+  treble: number;
+  beat: number;
+}
 
 export interface AppSettings {
   settingsVersion: number;
@@ -52,6 +61,12 @@ export interface AppSettings {
   customRim: boolean;
   rimPrimary: string;
   rimSecondary: string;
+  rimAccent: string;
+  glowMode: GlowMode;
+  motionSpeed: number;
+  glowSpread: number;
+  beatReact: number;
+  cornerGlow: boolean;
 }
 
 export const SETTINGS_VERSION = 2;
@@ -88,6 +103,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customRim: false,
   rimPrimary: "#b06cd9",
   rimSecondary: "#569ed6",
+  rimAccent: "#f3eef8",
+  glowMode: "aurora",
+  motionSpeed: 1.0,
+  glowSpread: 1.1,
+  beatReact: 1.0,
+  cornerGlow: true,
 };
 
 const PRESET_ALIASES: Record<string, string> = {

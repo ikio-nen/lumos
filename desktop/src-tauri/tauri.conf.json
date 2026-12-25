@@ -28,8 +28,8 @@
       {
         "label": "controls",
         "title": "Lumos",
-        "width": 900,
-        "height": 640,
+        "width": 1120,
+        "height": 700,
         "minWidth": 720,
         "minHeight": 560,
         "resizable": true,
@@ -55,7 +55,7 @@
       "icons/icon.ico"
     ],
     "licenseFile": "../../LICENSE",
-    "copyright": "Copyright (c) 2026 backlit contributors (MIT License)",
+    "copyright": "Copyright (c) 2026 ikio-nen (Lumos). Portions (c) 2026 backlit contributors (MIT License).",
     "shortDescription": "Fullscreen screen-edge glow and word-by-word synced lyrics overlay.",
     "windows": {
       "nsis": {

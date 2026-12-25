@@ -37,6 +37,12 @@ pub struct AppSettings {
     pub custom_rim: bool,
     pub rim_primary: String,
     pub rim_secondary: String,
+    pub rim_accent: String,
+    pub glow_mode: String,
+    pub motion_speed: f64,
+    pub glow_spread: f64,
+    pub beat_react: f64,
+    pub corner_glow: bool,
 }
 
 pub const SETTINGS_VERSION: u32 = 2;
@@ -75,6 +81,12 @@ impl Default for AppSettings {
             custom_rim: false,
             rim_primary: "#b06cd9".into(),
             rim_secondary: "#569ed6".into(),
+            rim_accent: "#f3eef8".into(),
+            glow_mode: "aurora".into(),
+            motion_speed: 1.0,
+            glow_spread: 1.1,
+            beat_react: 1.0,
+            corner_glow: true,
         }
     }
 }

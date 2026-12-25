@@ -4,7 +4,7 @@ import type { AppSettings } from "../types";
 import { PRESETS } from "./palette.ts";
 
 export function glowFor(s: AppSettings, artColors: string[] | null, artEdges: string[] | null) {
-  if (s.customRim) return { glowColors: [s.rimPrimary, s.rimSecondary, "#f4f2ee"], edgeColors: null };
+  if (s.customRim) return { glowColors: [s.rimPrimary, s.rimSecondary, s.rimAccent || "#f4f2ee"], edgeColors: null };
   if (s.palette === "from the art" && artColors?.length) {
     // A plain cover can give fewer than three colours.
     const [a, b = a, rim = "#e8d8f5"] = artColors;

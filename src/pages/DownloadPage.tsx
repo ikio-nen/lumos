@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { navigate } from "../App";
+import type { AuthUser } from "./LoginPage";
 import {
   defaultDownload,
   DOWNLOADS,
@@ -70,7 +72,7 @@ tar -xzf Lumos-Linux.tar.gz -C ~/.local --strip-components=1`}</pre>
   );
 }
 
-export function DownloadPage() {
+export function DownloadPage({ user }: { user: AuthUser | null }) {
   const [cfg, setCfg] = useState<PublicConfig | null>(null);
   const picked = new URLSearchParams(window.location.search).get("os") as VisitorOs | null;
   const os = picked && isDesktop(picked) ? picked : visitorOs();
@@ -95,7 +97,36 @@ export function DownloadPage() {
   return (
     <div>
       <h1 className="section-title">Download</h1>
-      <p className="section-sub">Free and open source, for Windows, macOS and Linux.</p>
+      <p className="section-sub">Free and open source, for Windows, macOS and Linux. No invite token needed.</p>
+
+      {!user ? (
+        <div className="card" style={{ marginBottom: 18 }}>
+          <h3>Sign in to download</h3>
+          <p style={{ marginTop: 6, marginBottom: 14 }}>
+            Create a free account with your email and password to download the installer right away — no invite token required.
+          </p>
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => navigate("/login?mode=signup&next=/download")}
+            >
+              Create free account
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => navigate("/login?next=/download")}
+            >
+              Sign in
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="row" style={{ marginBottom: 14 }}>
+          <span className="badge ok">Signed in as {user.email}</span>
+        </div>
+      )}
 
       {(paused || unpublished) && (
         <div className="notice err" style={{ marginBottom: 18 }}>
@@ -113,7 +144,7 @@ export function DownloadPage() {
         </div>
       )}
 
-      {!paused && !unpublished && (
+      {user && !paused && !unpublished && (
         <>
           <div className="card" style={{ marginBottom: 18 }}>
             {main ? (

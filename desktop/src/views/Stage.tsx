@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { ArtCanvasBackdrop } from "../components/ArtCanvasBackdrop";
 import { ChordsStrip } from "../components/ChordsPanel";
 import { Glow } from "../components/Glow";
-import { BackdropGroups, FontChoice, LyricColorChoice, PaletteChoice, SizeSlider, StyleChoice } from "../components/Look";
+import { BackdropGroups, FontChoice, GlowModeChoice, LyricColorChoice, PaletteChoice, SizeSlider, StyleChoice } from "../components/Look";
 import { Lyrics } from "../components/Lyrics";
 import { Cover, PlayButtons, Progress, Timing } from "../components/Player";
 import { StageEffects } from "../components/StageEffects";
@@ -78,6 +78,7 @@ export function StageView({
     view,
     song.audioLevelRef,
     root,
+    song.audioBandsRef,
   );
 
   const wake = useCallback(() => {
@@ -176,6 +177,7 @@ export function StageView({
         texture={prefs.effect}
         accent={glowColors[0]}
         active={!view.reduceMotion && !settings.gameModeLowGpu}
+        audioBandsRef={song.audioBandsRef}
       />
       {prefs.edgeGlow && (
         <Glow
@@ -188,6 +190,11 @@ export function StageView({
           lowGpu={settings.gameModeLowGpu}
           reduceMotion={view.reduceMotion}
           rotate={settings.rotateGlow}
+          mode={settings.glowMode}
+          motionSpeed={settings.motionSpeed}
+          spread={settings.glowSpread}
+          beatReact={settings.beatReact}
+          cornerGlow={settings.cornerGlow}
         />
       )}
       <div className={`stage-orb-aura${player.playing ? " is-playing" : ""}`} aria-hidden="true" />
@@ -290,7 +297,8 @@ export function StageView({
               <Group title="Lyric colour">
                 <LyricColorChoice {...look} />
               </Group>
-              <Group title="Glow colour">
+              <Group title="Glow">
+                <GlowModeChoice {...look} />
                 <PaletteChoice {...look} artColors={song.artColors} />
               </Group>
               <BackdropGroups {...look} prefs={prefs} />

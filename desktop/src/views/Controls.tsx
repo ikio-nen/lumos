@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { BackdropGroups, FontChoice, LyricColorChoice, PaletteChoice, SizeSlider, StyleChoice } from "../components/Look";
+import { BackdropGroups, FontChoice, GlowModeChoice, LyricColorChoice, PaletteChoice, SizeSlider, StyleChoice } from "../components/Look";
 import { Cover, PlayButtons, Progress } from "../components/Player";
 import { Preview } from "../components/Preview";
 import { SettingsPanel } from "../components/SettingsPanel";
@@ -159,7 +159,7 @@ export function ControlsView() {
             {(section === "lyrics" || section === "glow") && <Preview settings={view} glowColors={glowColors} />}
 
             {section === "lyrics" && (
-              <>
+              <div className="bento">
                 <Group
                   title="Style"
                   action={
@@ -171,38 +171,45 @@ export function ControlsView() {
                 >
                   <StyleChoice {...look} pinned={pinned} />
                 </Group>
-                <Group title="Font">
-                  <FontChoice {...look} />
-                  <SizeSlider {...look} />
-                </Group>
-                <Group title="Colour">
-                  <LyricColorChoice {...look} />
-                </Group>
-                <Group title="Position">
-                  <Row
-                    label={fixedPlace ? "Set by the style" : POSITIONS.find((p) => p.id === settings.lyricPosition)?.label}
-                    hint={fixedPlace ? "Thread and Stars always use their own place." : "Where the overlay puts lyrics on your screen."}
-                  >
-                    <fieldset className="ui-bare" disabled={fixedPlace}>
-                      <Choice
-                        label="Lyric position"
-                        look="grid"
-                        options={POSITIONS}
-                        value={settings.lyricPosition}
-                        onChange={(lyricPosition) => patch({ lyricPosition })}
-                      />
-                    </fieldset>
-                  </Row>
-                </Group>
-              </>
+                <div className="bento-stack">
+                  <Group title="Font">
+                    <FontChoice {...look} />
+                    <SizeSlider {...look} />
+                  </Group>
+                  <Group title="Colour">
+                    <LyricColorChoice {...look} />
+                  </Group>
+                  <Group title="Position">
+                    <Row
+                      label={fixedPlace ? "Set by the style" : POSITIONS.find((p) => p.id === settings.lyricPosition)?.label}
+                      hint={fixedPlace ? "Thread and Stars always use their own place." : "Where the overlay puts lyrics on your screen."}
+                    >
+                      <fieldset className="ui-bare" disabled={fixedPlace}>
+                        <Choice
+                          label="Lyric position"
+                          look="grid"
+                          options={POSITIONS}
+                          value={settings.lyricPosition}
+                          onChange={(lyricPosition) => patch({ lyricPosition })}
+                        />
+                      </fieldset>
+                    </Row>
+                  </Group>
+                </div>
+              </div>
             )}
 
             {section === "glow" && (
-              <>
-                <Group title="Colour">
-                  <PaletteChoice {...look} artColors={song.artColors} />
-                </Group>
-                <Group title="Light">
+              <div className="bento">
+                <div className="bento-stack">
+                  <Group title="Lighting style">
+                    <GlowModeChoice {...look} />
+                  </Group>
+                  <Group title="Colour">
+                    <PaletteChoice {...look} artColors={song.artColors} />
+                  </Group>
+                </div>
+                <Group title="Motion & intensity">
                   <Slider
                     label="Strength"
                     min={4}
@@ -221,10 +228,42 @@ export function ControlsView() {
                     text={`${Math.round(settings.opacity * 100)}%`}
                     onChange={(opacity) => patch({ opacity })}
                   />
+                  <Slider
+                    label="Edge reach"
+                    min={0.6}
+                    max={1.8}
+                    step={0.05}
+                    value={settings.glowSpread}
+                    text={`${Math.round(settings.glowSpread * 100)}%`}
+                    onChange={(glowSpread) => patch({ glowSpread })}
+                  />
+                  <Slider
+                    label="Motion speed"
+                    min={0.25}
+                    max={2.5}
+                    step={0.05}
+                    value={settings.motionSpeed}
+                    text={`${settings.motionSpeed.toFixed(1)}×`}
+                    onChange={(motionSpeed) => patch({ motionSpeed })}
+                  />
+                  <Slider
+                    label="Beat reactivity"
+                    min={0}
+                    max={1.5}
+                    step={0.05}
+                    value={settings.beatReact}
+                    text={`${Math.round(settings.beatReact * 100)}%`}
+                    onChange={(beatReact) => patch({ beatReact })}
+                  />
                   <Switch
                     label="Move colours around the edge"
                     checked={settings.rotateGlow}
                     onChange={(rotateGlow) => patch({ rotateGlow })}
+                  />
+                  <Switch
+                    label="Corner light pools"
+                    checked={settings.cornerGlow}
+                    onChange={(cornerGlow) => patch({ cornerGlow })}
                   />
                   <Switch
                     label="Keep a faint glow when music stops"
@@ -232,7 +271,7 @@ export function ControlsView() {
                     onChange={(ambientIdle) => patch({ ambientIdle })}
                   />
                 </Group>
-              </>
+              </div>
             )}
 
             {section === "fullscreen" && (
@@ -241,10 +280,12 @@ export function ControlsView() {
                   Lyrics and artwork fill the screen, and everything else gets out of the way. Style, font and colour come
                   from Lyrics and Glow.
                 </p>
-                <BackdropGroups {...look} prefs={prefs} />
-                <Group title="Shortcuts in full screen">
-                  <ShortcutList />
-                </Group>
+                <div className="bento">
+                  <BackdropGroups {...look} prefs={prefs} />
+                  <Group title="Shortcuts in full screen">
+                    <ShortcutList />
+                  </Group>
+                </div>
               </>
             )}
 

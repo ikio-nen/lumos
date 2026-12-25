@@ -1,7 +1,9 @@
-// Follows the playing song: which line and word are sung, and how bright the glow should be.
+// Follows the playing song: which line and word are sung, and real-time audio bands for the glow.
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { AppSettings, NowPlayingPayload } from "../types";
+import type { AppSettings, AudioBands, NowPlayingPayload } from "../types";
 import { lineAt, wordsAt, type Line } from "./lrc";
+
+export const ZERO_BANDS: AudioBands = { level: 0, bass: 0, mid: 0, treble: 0, beat: 0 };
 
 export type LocalTrackEvent = {
   title: string;
@@ -21,6 +23,7 @@ export function useSyncedPlayback(
   settings: AppSettings,
   audioLevelRef: RefObject<number>,
   rootRef: RefObject<HTMLDivElement | null>,
+  audioBandsRef?: RefObject<AudioBands>,
 ) {
   const [idx, setIdx] = useState(-1);
   const [sung, setSung] = useState(0);
@@ -54,6 +57,10 @@ export function useSyncedPlayback(
     let lastRest = -1;
     let lastPerf = performance.now();
     let smoothLvl = 0;
+    let smoothBass = 0;
+    let smoothMid = 0;
+    let smoothTreble = 0;
+    let smoothBeat = 0;
 
     const tick = () => {
       const s = settingsRef.current;
@@ -99,12 +106,36 @@ export function useSyncedPlayback(
         setRestOpacity(desiredRest);
       }
 
+      const react = Math.max(0, Math.min(1.5, s.beatReact ?? 1));
       const modulate = isPlaying && !s.reduceMotion && !s.gameModeLowGpu;
-      const targetLvl = modulate ? Math.max(0, Math.min(1, audioLevelRef.current)) : 0.35;
-      const tau = targetLvl > smoothLvl ? 0.06 : 0.28;
-      const alpha = 1 - Math.exp(-dtSec / tau);
-      smoothLvl += (targetLvl - smoothLvl) * alpha;
-      rootRef.current?.style.setProperty("--lvl", smoothLvl.toFixed(3));
+      const b = audioBandsRef?.current;
+      const rawLvl = b ? b.level : audioLevelRef.current;
+      const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+      const targetLvl = modulate ? clamp01(rawLvl * react) : 0.32;
+      const targetBass = modulate ? clamp01((b ? b.bass : rawLvl) * react) : 0.28;
+      const targetMid = modulate ? clamp01((b ? b.mid : rawLvl * 0.85) * react) : 0.25;
+      const targetTreble = modulate ? clamp01((b ? b.treble : rawLvl * 0.7) * react) : 0.2;
+      const targetBeat = modulate ? clamp01((b ? b.beat : rawLvl > 0.7 ? rawLvl : 0) * react) : 0;
+
+      const step = (cur: number, target: number, atk: number, rel: number) => {
+        const tau = target > cur ? atk : rel;
+        return cur + (target - cur) * (1 - Math.exp(-dtSec / tau));
+      };
+      smoothLvl = step(smoothLvl, targetLvl, 0.055, 0.26);
+      smoothBass = step(smoothBass, targetBass, 0.045, 0.24);
+      smoothMid = step(smoothMid, targetMid, 0.06, 0.25);
+      smoothTreble = step(smoothTreble, targetTreble, 0.04, 0.2);
+      smoothBeat = step(smoothBeat, targetBeat, 0.025, 0.18);
+
+      const el = rootRef.current;
+      if (el) {
+        el.style.setProperty("--lvl", smoothLvl.toFixed(3));
+        el.style.setProperty("--bass", smoothBass.toFixed(3));
+        el.style.setProperty("--mid", smoothMid.toFixed(3));
+        el.style.setProperty("--treble", smoothTreble.toFixed(3));
+        el.style.setProperty("--beat", smoothBeat.toFixed(3));
+      }
 
       const t = pos + s.syncOffsetMs / 1000 + 0.08;
       const curLines = linesRef.current;
@@ -139,7 +170,7 @@ export function useSyncedPlayback(
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [audioLevelRef, rootRef]);
+  }, [audioLevelRef, audioBandsRef, rootRef]);
 
   return { idx, sung, wordProgress, restOpacity };
 }

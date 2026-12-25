@@ -1,6 +1,10 @@
 // Audio level loop and the Windows WASAPI loopback reader (in-memory RMS only — NO audio is ever saved or sent).
 // Stops immediately when `running` becomes false and suppresses redundant IPC emits when silent.
 
+use crate::audio::AudioBands;
+#[cfg(target_os = "windows")]
+use crate::audio::BandAnalyzer;
+#[cfg(not(target_os = "windows"))]
 use crate::audio::LevelMeter;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
@@ -32,19 +36,21 @@ fn run_loopback(
 ) -> Result<(), String> {
     let mut capture = crate::audio::capture::Capture::new()?;
     let mut meter = LevelMeter::new();
-    let mut last_emitted: f32 = -1.0;
+    let mut last_emitted = AudioBands::default();
     while running.load(Ordering::Relaxed) {
         let level = meter.push(capture.read(Duration::from_millis(45))?);
-        publish(app, shared_level, level, &mut last_emitted);
+        let bands = AudioBands { level, bass: level, mid: level * 0.85, treble: level * 0.65, beat: if level > 0.72 { level } else { 0.0 } };
+        publish(app, shared_level, bands, &mut last_emitted);
     }
     Ok(())
 }
 
-fn publish(app: &AppHandle, shared_level: &AtomicU32, level: f32, last_emitted: &mut f32) {
-    shared_level.store(level.to_bits(), Ordering::Relaxed);
-    if (level - *last_emitted).abs() >= 0.015 {
-        *last_emitted = level;
-        let _ = app.emit("audio-level", level);
+fn publish(app: &AppHandle, shared_level: &AtomicU32, bands: AudioBands, last_emitted: &mut AudioBands) {
+    shared_level.store(bands.level.to_bits(), Ordering::Relaxed);
+    if bands.max_diff(*last_emitted) >= 0.015 {
+        *last_emitted = bands;
+        let _ = app.emit("audio-level", bands.level);
+        let _ = app.emit("audio-bands", bands);
     }
 }
 
@@ -83,6 +89,7 @@ fn run_loopback(
             .map_err(|e| format!("GetMixFormat: {e}"))?;
 
         let fmt: WAVEFORMATEX = *pwfx;
+        let sample_rate = fmt.nSamplesPerSec;
         let channels = fmt.nChannels.max(1) as usize;
         let bits = fmt.wBitsPerSample;
         let is_float = fmt.wFormatTag == 3 || fmt.wFormatTag == 0xFFFE;
@@ -106,21 +113,19 @@ fn run_loopback(
 
         audio_client.Start().map_err(|e| format!("Start: {e}"))?;
 
-        let mut meter = LevelMeter::new();
-        let mut last_emitted: f32 = -1.0;
+        let mut analyzer = BandAnalyzer::new(sample_rate);
+        let mut last_emitted = AudioBands { level: -1.0, ..Default::default() };
         let mut quiet_ticks: u32 = 0;
 
         while running.load(Ordering::Relaxed) {
             // Back off when silent to keep CPU and WebView2 GC near zero.
-            let sleep_ms = if quiet_ticks > 20 { 120 } else { 45 };
+            let sleep_ms = if quiet_ticks > 20 { 120 } else { 42 };
             thread::sleep(Duration::from_millis(sleep_ms));
             if !running.load(Ordering::Relaxed) {
                 break;
             }
 
             let mut packet_len = capture.GetNextPacketSize().unwrap_or(0);
-            let mut sum_sq: f64 = 0.0;
-            let mut samples: usize = 0;
 
             while packet_len > 0 {
                 let mut data_ptr = std::ptr::null_mut();
@@ -134,18 +139,16 @@ fn run_loopback(
                     if !data_ptr.is_null() && total > 0 {
                         if bits == 32 && is_float {
                             let slice = std::slice::from_raw_parts(data_ptr as *const f32, total);
-                            for &v in slice {
-                                let vf = v as f64;
-                                sum_sq += vf * vf;
+                            for frame in slice.chunks_exact(channels) {
+                                let mono = frame.iter().copied().sum::<f32>() / channels as f32;
+                                analyzer.feed(mono);
                             }
-                            samples += total;
                         } else if bits == 16 {
                             let slice = std::slice::from_raw_parts(data_ptr as *const i16, total);
-                            for &v in slice {
-                                let vf = (v as f64) / 32768.0;
-                                sum_sq += vf * vf;
+                            for frame in slice.chunks_exact(channels) {
+                                let mono = frame.iter().map(|&v| v as f32 / 32768.0).sum::<f32>() / channels as f32;
+                                analyzer.feed(mono);
                             }
-                            samples += total;
                         }
                     }
                     let _ = capture.ReleaseBuffer(num_frames);
@@ -153,11 +156,7 @@ fn run_loopback(
                 packet_len = capture.GetNextPacketSize().unwrap_or(0);
             }
 
-            let rms = if samples > 0 {
-                (sum_sq / samples as f64).sqrt() as f32
-            } else {
-                0.0
-            };
+            let (rms, bands) = analyzer.flush();
 
             if rms < 0.002 {
                 quiet_ticks = quiet_ticks.saturating_add(1);
@@ -165,7 +164,7 @@ fn run_loopback(
                 quiet_ticks = 0;
             }
 
-            publish(app, shared_level, meter.push(rms), &mut last_emitted);
+            publish(app, shared_level, bands, &mut last_emitted);
         }
 
         let _ = audio_client.Stop();

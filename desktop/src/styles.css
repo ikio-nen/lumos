@@ -95,6 +95,10 @@ body,
 /* ---------- Overlay Window (fullscreen, transparent, click-through) ---------- */
 .overlay-root {
   --lvl: 0.35;
+  --bass: 0.28;
+  --mid: 0.25;
+  --treble: 0.2;
+  --beat: 0;
   position: fixed;
   inset: 0;
   background: transparent;
@@ -102,8 +106,7 @@ body,
   overflow: hidden;
 }
 
-/* Rim + soft edge-wash glow. No spinning conic gradient, no masked thick rings.
-   Beat (`--lvl`) modulates brightness ONLY, never thickness, depth, or blur. */
+/* Living screen-edge glow with 6 modes driven by real-time 3-band audio energy. */
 .glow {
   position: fixed;
   inset: 0;
@@ -117,8 +120,9 @@ body,
     --edge-left 800ms ease,
     --edge-right 800ms ease,
     --rim-core 800ms ease;
-  --wash-mult: calc(0.82 + var(--lvl) * 0.36);
-  --rim-mult: calc(0.75 + var(--lvl) * 0.25);
+  --wash-mult: calc(0.76 + var(--lvl, 0.35) * 0.42 + var(--beat, 0) * 0.32 * var(--beat-gain, 1));
+  --rim-mult: calc(0.72 + var(--mid, 0.25) * 0.34 + var(--beat, 0) * 0.4 * var(--beat-gain, 1));
+  --reach: calc(15.5vmin * var(--glow-spread, 1.1));
 }
 .glow.still,
 .glow.low-gpu {
@@ -126,13 +130,12 @@ body,
   --rim-mult: 0.78;
 }
 
-/* Four soft exponential edge washes (~15.5vmin depth, fully gone by <=160px on 1080p).
-   Stops carry the exponential curve; alpha tightened ~20% so white docs stay pure white. */
 .wash {
-  position: fixed;
+  position: absolute;
   pointer-events: none;
-  filter: blur(20px);
-  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.72);
+  filter: blur(22px);
+  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.74);
+  transition: opacity 80ms linear;
 }
 .glow.low-gpu .wash {
   filter: blur(16px);
@@ -140,103 +143,91 @@ body,
 }
 
 .wash-t {
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 15.5vmin;
+  top: 0; left: 0; right: 0;
+  height: var(--reach);
   background: linear-gradient(
     to bottom,
     var(--edge-top) 0%,
-    color-mix(in srgb, var(--edge-top) 45%, transparent) 16%,
-    color-mix(in srgb, var(--edge-top) 14%, transparent) 42%,
-    transparent 85%
+    color-mix(in srgb, var(--edge-top) 48%, transparent) 18%,
+    color-mix(in srgb, var(--edge-top) 16%, transparent) 44%,
+    transparent 86%
   );
 }
 .wash-b {
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 15.5vmin;
+  bottom: 0; left: 0; right: 0;
+  height: calc(var(--reach) * (1 + var(--bass, 0.28) * 0.22 * var(--beat-gain, 1)));
   background: linear-gradient(
     to top,
     var(--edge-bottom) 0%,
-    color-mix(in srgb, var(--edge-bottom) 45%, transparent) 16%,
-    color-mix(in srgb, var(--edge-bottom) 14%, transparent) 42%,
-    transparent 85%
+    color-mix(in srgb, var(--edge-bottom) 48%, transparent) 18%,
+    color-mix(in srgb, var(--edge-bottom) 16%, transparent) 44%,
+    transparent 86%
   );
 }
 .wash-l {
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 15.5vmin;
-  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.62);
+  top: 0; bottom: 0; left: 0;
+  width: var(--reach);
+  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.64);
   background: linear-gradient(
     to right,
     var(--edge-left) 0%,
-    color-mix(in srgb, var(--edge-left) 42%, transparent) 16%,
-    color-mix(in srgb, var(--edge-left) 12%, transparent) 42%,
-    transparent 85%
+    color-mix(in srgb, var(--edge-left) 44%, transparent) 18%,
+    color-mix(in srgb, var(--edge-left) 14%, transparent) 44%,
+    transparent 86%
   );
 }
 .wash-r {
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 15.5vmin;
-  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.62);
+  top: 0; bottom: 0; right: 0;
+  width: var(--reach);
+  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.64);
   background: linear-gradient(
     to left,
     var(--edge-right) 0%,
-    color-mix(in srgb, var(--edge-right) 42%, transparent) 16%,
-    color-mix(in srgb, var(--edge-right) 12%, transparent) 42%,
-    transparent 85%
+    color-mix(in srgb, var(--edge-right) 44%, transparent) 18%,
+    color-mix(in srgb, var(--edge-right) 14%, transparent) 44%,
+    transparent 86%
   );
 }
 
-/* Soft corner pools prevent pinched corners where two washes meet. */
+/* Soft corner pools breathe with bass & prevent pinched corners. */
 .corner {
-  position: fixed;
-  width: 24vmin;
-  height: 24vmin;
+  position: absolute;
+  width: calc(28vmin * var(--glow-spread, 1.1));
+  height: calc(28vmin * var(--glow-spread, 1.1));
   pointer-events: none;
-  filter: blur(20px);
-  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.8);
+  filter: blur(26px);
+  opacity: calc(var(--pow, 0.54) * (0.62 + var(--bass, 0.28) * 0.62 + var(--beat, 0) * 0.35) * 0.85);
 }
 .corner-tl {
-  top: -7vmin;
-  left: -7vmin;
-  background: radial-gradient(circle, color-mix(in srgb, var(--edge-top) 20%, transparent) 0%, transparent 68%);
+  top: -8vmin; left: -8vmin;
+  background: radial-gradient(circle, color-mix(in srgb, var(--edge-top) 48%, transparent) 0%, transparent 68%);
 }
 .corner-tr {
-  top: -7vmin;
-  right: -7vmin;
-  background: radial-gradient(circle, color-mix(in srgb, var(--edge-right) 20%, transparent) 0%, transparent 68%);
+  top: -8vmin; right: -8vmin;
+  background: radial-gradient(circle, color-mix(in srgb, var(--edge-right) 48%, transparent) 0%, transparent 68%);
 }
 .corner-bl {
-  bottom: -7vmin;
-  left: -7vmin;
-  background: radial-gradient(circle, color-mix(in srgb, var(--edge-left) 20%, transparent) 0%, transparent 68%);
+  bottom: -8vmin; left: -8vmin;
+  background: radial-gradient(circle, color-mix(in srgb, var(--edge-left) 48%, transparent) 0%, transparent 68%);
 }
 .corner-br {
-  bottom: -7vmin;
-  right: -7vmin;
-  background: radial-gradient(circle, color-mix(in srgb, var(--edge-bottom) 20%, transparent) 0%, transparent 68%);
+  bottom: -8vmin; right: -8vmin;
+  background: radial-gradient(circle, color-mix(in srgb, var(--edge-bottom) 48%, transparent) 0%, transparent 68%);
 }
 
-/* Bright thin rim core (2px crisp core, saturated band <= 12px, falloff gone by <=160px). */
+/* Bright thin rim core */
 .rim {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  border-radius: 20px;
+  border-radius: 18px;
   pointer-events: none;
-  opacity: calc(min(1, var(--pow, 0.54) * 1.65) * var(--rim-mult));
+  opacity: calc(min(1, var(--pow, 0.54) * 1.55) * var(--rim-mult));
   box-shadow:
     inset 0 0 2px var(--rim-core),
-    inset 0 0 4px color-mix(in srgb, var(--rim-core) 75%, transparent),
-    inset 0 0 11px var(--edge-top),
-    inset 0 0 32px color-mix(in srgb, var(--edge-left) 32%, transparent),
-    inset 0 0 78px color-mix(in srgb, var(--edge-bottom) 12%, transparent);
+    inset 0 0 5px color-mix(in srgb, var(--rim-core) 78%, transparent),
+    inset 0 0 calc(14px * var(--glow-spread, 1.1)) var(--edge-top),
+    inset 0 0 calc(36px * var(--glow-spread, 1.1)) color-mix(in srgb, var(--edge-left) 36%, transparent),
+    inset 0 0 calc(84px * var(--glow-spread, 1.1)) color-mix(in srgb, var(--edge-bottom) 16%, transparent);
 }
 .glow.low-gpu .rim {
   box-shadow:
@@ -244,13 +235,138 @@ body,
     inset 0 0 10px color-mix(in srgb, var(--edge-top) 65%, transparent);
 }
 
-/* Optional slowly rotating conic edge rim (center stays 100% transparent via mask exclude) */
-.rim-orbit {
-  position: fixed;
+/* Traveling luminous pools along edges (aurora & cinema modes) */
+.glow-runners {
+  position: absolute;
   inset: 0;
-  padding: 5px;
   pointer-events: none;
-  opacity: calc(min(1, var(--pow, 0.54) * 1.4) * var(--rim-mult));
+  overflow: hidden;
+}
+.runner {
+  position: absolute;
+  width: 44vmin;
+  height: 44vmin;
+  border-radius: 50%;
+  filter: blur(52px);
+  opacity: calc(var(--pow, 0.54) * (0.48 + var(--bass, 0.28) * 0.44));
+  mix-blend-mode: screen;
+}
+.runner.r1 {
+  top: -18vmin; left: -12vmin;
+  background: radial-gradient(circle, var(--edge-top) 0%, transparent 66%);
+  animation: edge-run-top var(--glow-speed, 18s) ease-in-out infinite alternate;
+}
+.runner.r2 {
+  bottom: -18vmin; right: -12vmin;
+  background: radial-gradient(circle, var(--edge-bottom) 0%, transparent 66%);
+  animation: edge-run-bot var(--glow-speed, 18s) ease-in-out infinite alternate;
+}
+.runner.r3 {
+  top: 25%; right: -22vmin;
+  background: radial-gradient(circle, var(--edge-right) 0%, transparent 68%);
+  animation: edge-run-side var(--glow-speed-fast, 9s) ease-in-out infinite alternate;
+}
+@keyframes edge-run-top {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(48vw, 6vh) scale(1.22); }
+  100% { transform: translate(84vw, 0) scale(0.95); }
+}
+@keyframes edge-run-bot {
+  0% { transform: translate(0, 0) scale(1.1); }
+  50% { transform: translate(-46vw, -5vh) scale(0.92); }
+  100% { transform: translate(-82vw, 0) scale(1.2); }
+}
+@keyframes edge-run-side {
+  0% { transform: translate(0, -18vh) scale(1); }
+  100% { transform: translate(-88vw, 24vh) scale(1.18); }
+}
+
+/* Mode: cinema — wider, softer bias lighting */
+.glow-cinema .wash {
+  filter: blur(36px);
+  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.92);
+}
+.glow-cinema {
+  --reach: calc(22vmin * var(--glow-spread, 1.1));
+}
+
+/* Mode: pulse — dramatic dual-ring kick on beat */
+.glow-pulse .rim-echo {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  pointer-events: none;
+  opacity: calc(var(--beat, 0) * var(--pow, 0.54) * 1.15);
+  box-shadow:
+    inset 0 0 0 calc(2px + var(--beat, 0) * 6px) var(--rim-core),
+    inset 0 0 calc(22px + var(--beat, 0) * 58px) var(--edge-top),
+    inset 0 0 calc(50px + var(--beat, 0) * 80px) var(--edge-bottom);
+  transition: opacity 70ms ease-out;
+}
+
+/* Mode: prism — iridescent dual counter-rotating edge shimmer */
+.glow-prism .rim-echo {
+  position: absolute;
+  inset: 0;
+  padding: 6px;
+  pointer-events: none;
+  opacity: calc(min(1, var(--pow, 0.54) * (1.1 + var(--treble, 0.2) * 0.8)));
+  background: conic-gradient(
+    from calc(var(--glow-rot) * -1),
+    #ff6ec7,
+    #7873f5,
+    #4adede,
+    #ffe66d,
+    #ff6ec7
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  filter: blur(7px);
+  animation: glow-orbit var(--glow-speed-fast, 9s) linear infinite reverse;
+}
+
+/* Mode: spectrum — live edge energy gradients for bass (bottom), mid (sides), treble (top) */
+.edge-eq {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.eq-bar {
+  position: absolute;
+  border-radius: 99px;
+  filter: blur(10px);
+  opacity: calc(var(--pow, 0.54) * 1.1);
+}
+.eq-b {
+  bottom: 0; left: 8%; right: 8%;
+  height: calc(6px + var(--bass, 0.28) * 54px * var(--glow-spread, 1.1));
+  background: linear-gradient(90deg, transparent, var(--edge-bottom), var(--rim-core), var(--edge-left), transparent);
+}
+.eq-t {
+  top: 0; left: 10%; right: 10%;
+  height: calc(4px + var(--treble, 0.2) * 40px * var(--glow-spread, 1.1));
+  background: linear-gradient(90deg, transparent, var(--edge-top), var(--rim-core), var(--edge-right), transparent);
+}
+.eq-l {
+  left: 0; top: 12%; bottom: 12%;
+  width: calc(4px + var(--mid, 0.25) * 44px * var(--glow-spread, 1.1));
+  background: linear-gradient(180deg, transparent, var(--edge-left), var(--rim-core), var(--edge-bottom), transparent);
+}
+.eq-r {
+  right: 0; top: 12%; bottom: 12%;
+  width: calc(4px + var(--mid, 0.25) * 44px * var(--glow-spread, 1.1));
+  background: linear-gradient(180deg, transparent, var(--edge-right), var(--rim-core), var(--edge-top), transparent);
+}
+
+/* Rotating conic edge rim (center stays 100% transparent via mask exclude) */
+.rim-orbit {
+  position: absolute;
+  inset: 0;
+  padding: calc(4px + var(--beat, 0) * 4px);
+  pointer-events: none;
+  opacity: calc(min(1, var(--pow, 0.54) * 1.45) * var(--rim-mult));
   background: conic-gradient(
     from var(--glow-rot),
     var(--edge-top),
@@ -264,13 +380,50 @@ body,
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  filter: blur(4px);
-  animation: glow-orbit 18s linear infinite;
+  filter: blur(5px);
+  animation: glow-orbit var(--glow-speed, 18s) linear infinite;
 }
 @keyframes glow-orbit {
   to {
     --glow-rot: 360deg;
   }
+}
+
+/* Ambient vinyl disc groove ring overlay (pure CSS, zero assets) */
+.fx-vinyl {
+  display: grid;
+  place-items: center;
+  opacity: 0.22;
+}
+.fx-vinyl-disc {
+  width: 78vmin;
+  height: 78vmin;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(
+      circle at center,
+      rgba(255, 255, 255, 0.06) 0px,
+      rgba(255, 255, 255, 0.06) 1px,
+      transparent 2px,
+      transparent 7px
+    ),
+    conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      rgba(255, 255, 255, 0.14) 36deg,
+      transparent 82deg,
+      transparent 180deg,
+      rgba(255, 255, 255, 0.12) 220deg,
+      transparent 268deg
+    );
+  mask: radial-gradient(circle, transparent 16%, #000 17%, #000 98%, transparent 100%);
+  -webkit-mask: radial-gradient(circle, transparent 16%, #000 17%, #000 98%, transparent 100%);
+}
+.fx-vinyl.is-live .fx-vinyl-disc {
+  animation: vinyl-spin 22s linear infinite;
+}
+@keyframes vinyl-spin {
+  to { transform: rotate(360deg); }
 }
 
 .overlay-stage {
@@ -697,18 +850,19 @@ body,
   left: 50%;
   width: min(46vmin, 420px);
   height: min(46vmin, 420px);
-  transform: translate(-50%, -56%);
+  transform: translate(-50%, -56%) scale(calc(1 + var(--beat, 0) * 0.035));
   border-radius: 28px;
   padding: 12px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(22px) saturate(1.25);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid color-mix(in srgb, var(--c-rim, #ffffff) 26%, rgba(255, 255, 255, 0.14));
+  backdrop-filter: blur(22px) saturate(1.3);
   box-shadow:
-    0 32px 90px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  opacity: 0.28;
+    0 32px 90px rgba(0, 0, 0, 0.58),
+    0 0 calc(28px + var(--bass, 0.28) * 64px) color-mix(in srgb, var(--c-a, #b06cd9) 34%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  opacity: calc(0.32 + var(--bass, 0.28) * 0.18);
   pointer-events: none;
-  transition: opacity 400ms ease, transform 400ms ease;
+  transition: opacity 280ms ease, transform 140ms ease-out;
 }
 .stage-glass-panel.is-right {
   left: auto;

@@ -1,19 +1,26 @@
 # lumos.
 
-Minimal dark screen-edge glow and word-by-word synced lyrics — rebuilt into:
+Ambient screen-edge lighting and word-by-word synced lyrics for desktop and web.
 
-1. **Cloudflare Worker + Static Assets + D1 + KV** (repo root, **free tier**):
-   - Landing page, `/download`, `/listen`, `/docs`, `/admin`
-   - `/download` picks the right file for the visitor's OS and lists every other one with its size and SHA-256. Files come from [GitHub Releases](https://github.com/ikio-nen/lumos/releases); no token needed.
-   - Admin console (`ADMIN_TOKEN` Bearer auth): email-bound tokens for Spotify linking, download logs, fallback release config in KV
-   - Optional **Spotify OAuth Authorization Code** flow (AES-256-GCM encrypted refresh token in D1, privacy toggles default **OFF**, unlink deletes rows immediately, Dev Mode 5-user limit, manual fallback), unlocked by an email-bound token
-   - Local media player (`/listen`): MP3 / M4A / FLAC / WAV / OGG / MP4 + `.lrc`, 100% free & zero upload
-2. **Desktop app (`desktop/`)** for Windows, macOS and Linux: Tauri 2 + React + TypeScript + Rust
-   - Transparent, fullscreen, always-on-top, click-through overlay (no video)
-   - Follows your player, with play/pause/next/previous
-   - Edge glow that pulses with system audio (loudness in memory only; nothing is recorded)
-   - **LRCLIB** word-by-word lyrics + local `.lrc` / audio drag-drop, offline cache
-   - Tray icon, hotkeys (`Ctrl+Shift+B` show/hide, `Ctrl+Shift+L` click-through, `Ctrl+Shift+Q` quit), monitor picker, game mode (low GPU), reduce motion, autostart
+Live site: [https://lumos.745482.xyz](https://lumos.745482.xyz) (direct Worker: [https://lumos-windows.falacylabs.workers.dev](https://lumos-windows.falacylabs.workers.dev))
+
+## Features
+
+1. **Web app & API** (Cloudflare Worker + Static Assets + D1 + KV, free tier):
+   - Landing page, `/download`, `/login`, `/listen`, `/docs`, `/admin`
+   - **Open-source accounts (`/login`)**: Email + password sign-up/sign-in (PBKDF2-SHA256 salted hashes, HMAC-signed HttpOnly session cookie). No manual invite token required to download.
+   - **Downloads (`/download`)**: Detects the visitor's OS and lists Windows, macOS, and Linux packages with sizes and SHA-256 checksums pulled from [GitHub Releases](https://github.com/ikio-nen/lumos/releases) (`latest.json`).
+   - **Web player (`/listen`)**: Local audio/MP4 + `.lrc` playback with zero upload, plus optional Spotify OAuth (encrypted refresh token in D1, 2-scope flow with `recently-played` fallback).
+   - **Admin console (`/admin`)**: Bearer-authenticated (`ADMIN_TOKEN`) fallback config and management.
+
+2. **Desktop app (`desktop/`)** for Windows, macOS, and Linux (Tauri 2 + React + TypeScript + Rust):
+   - Transparent, fullscreen, always-on-top, click-through overlay (plus dedicated **F11** full-screen stage mode).
+   - **Real-time 3-band audio reactivity**: In-memory low/mid/high crossover + beat-onset detector (`--bass`, `--mid`, `--treble`, `--beat`). Zero audio is ever recorded, saved, or uploaded.
+   - **6 living glow modes**: `Aurora` (flowing waves), `Orbit` (moving conic rim), `Pulse` (beat-reactive dual ring), `Edges` (bass/mid/treble spectrum bars), `Prism` (iridescent counter-rotating sheen), and `Halo` (wide soft backlight), with **Edge reach**, **Motion speed**, **Beat reactivity**, **Corner pools**, and custom 3-color overrides.
+   - **10 ambient stage effects**: `None`, `Rain`, `Dust`, `Fireflies`, `Snow`, `Starfield` (shooting stars on strong beats), `Vinyl`, `Film grain`, `Aurora`, and `Scan lines`.
+   - **7 lyric styles**: `Sing`, `Thread`, `Poster`, `Monolith`, `Stars` (randomized per line), `Stack` (randomized cutout cards), and `Convo` (spacious DM bubbles), with 5 offline OFL font packs and 9-point screen positioning.
+   - **Widescreen responsive Controls UI**: Expands cleanly across wide/horizontal monitors with a 2-column Bento grid and live animated lighting preview.
+   - **LRCLIB** word-by-word lyrics, guitar chord diagrams, local `.lrc` / audio drag-drop, offline cache, tray icon, and hotkeys (`F11` stage, `Ctrl+Shift+B` overlay, `Ctrl+Shift+L` click-through, `Ctrl+Shift+Q` quit).
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
@@ -24,8 +31,9 @@ Minimal dark screen-edge glow and word-by-word synced lyrics — rebuilt into:
 
 **Known limits**
 
-- **macOS:** the app is ad-hoc signed, not notarized, so the first launch needs System Settings → Privacy & Security → **Open Anyway**. The system audio permission may be asked again after an update. Apple has no public API for now playing; a macOS update could break the adapter.
-- **Linux:** on Wayland the app runs through XWayland, and hotkeys may only work while an X11 app is focused. GNOME needs the AppIndicator extension for the tray icon.
+- **macOS:** Ad-hoc signed, not notarized. First launch requires System Settings → Privacy & Security → **Open Anyway**.
+- **Linux:** On Wayland, Lumos runs via XWayland; GNOME needs the AppIndicator extension for the tray icon.
+- **Spotify OAuth:** Spotify enforces Development Mode allowlists on every app unless Extended Quota Mode is approved. Desktop lyrics, glow, and playback controls work natively on Spotify Free & Premium without Spotify OAuth.
 
 ## Commands
 
@@ -35,7 +43,6 @@ npm install
 npm test
 npm run typecheck
 npm run build
-npx wrangler login
 npx wrangler dev          # local Worker + static assets
 npm run deploy            # build + wrangler deploy
 
@@ -43,41 +50,36 @@ npm run deploy            # build + wrangler deploy
 cd desktop
 npm install
 npm run tauri:dev
-npm run tauri:build       # builds the packages for the OS you are on
+npm run tauri:build       # builds installers for your OS
 ```
-
-Desktop build requirements, besides Node and Rust:
-
-- **macOS:** Xcode command line tools. For a universal build, `rustup target add x86_64-apple-darwin` and `npm run tauri:build -- --target universal-apple-darwin`.
-- **Debian / Ubuntu:** `sudo apt install build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf rpm xdg-utils`
 
 ## Releasing
 
-1. Set the version in `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml` and `desktop/package.json` (a test checks that they match), and update `desktop/RELEASE_NOTES.md`.
-2. Push a matching tag, such as `v0.3.0`. GitHub Actions builds every package and creates a **draft** release. Nothing is public yet.
-3. Download the draft's files and try them. To allow in-app updates on Windows, add the signature described below.
-4. Publish the release. The site picks it up within five minutes. For the first release, run `npm run deploy` only after this step.
-
-macOS and Linux users update from the download page.
+1. Update the version in `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, and `desktop/package.json` (verified by `test/version.test.ts`), plus `desktop/RELEASE_NOTES.md`.
+2. Push a matching tag (e.g. `v0.3.0`). GitHub Actions builds every OS package and opens a **draft** GitHub Release.
+3. Verify the draft builds, sign the Windows installer if using in-app updates, and click **Publish release**.
 
 ### Signing Windows updates
 
-The Windows app installs an in-app update only if it is signed with your key. Until this is set up, in-app updates are refused and users download from the website.
-
-1. Once: run `npx tauri signer generate -w ~/.tauri/lumos.key` in `desktop/`. Keep the private key and its password offline and backed up; never put them in the repo, in GitHub secrets or on Cloudflare.
-2. Once: copy the contents of `~/.tauri/lumos.key.pub` into `desktop/src-tauri/update-key.pub` and commit it. Builds made before this cannot update in-app.
-3. Every release, before publishing: download `Lumos-Windows-Setup.exe` from the draft, run `npx tauri signer sign -f ~/.tauri/lumos.key Lumos-Windows-Setup.exe`, and upload the resulting `Lumos-Windows-Setup.exe.sig` to the same draft.
-
-Version 0.2.0 has the older updater, which uses `/api/token/verify` and `/api/dl`. Keep both routes until those installs are gone.
+1. Once: run `npx tauri signer generate -w ~/.tauri/lumos.key` in `desktop/`. Keep the private key offline and never commit it.
+2. Once: copy `~/.tauri/lumos.key.pub` into `desktop/src-tauri/update-key.pub` and commit it.
+3. Per release: download `Lumos-Windows-Setup.exe` from the draft, run `npx tauri signer sign -f ~/.tauri/lumos.key Lumos-Windows-Setup.exe`, and upload `Lumos-Windows-Setup.exe.sig` to the same draft.
 
 ## Secrets & Environment
 
-Copy `.env.local.example` → `.env.local` (or `.dev.vars.example` → `.dev.vars` for local `wrangler dev`). Never commit secrets. For Cloudflare production, set secrets via `wrangler secret put`:
+Copy `.env.local.example` → `.env.local` (or `.dev.vars.example` → `.dev.vars`). Never commit secrets. Configure production secrets via `wrangler secret put`:
 - `ADMIN_TOKEN`
 - `TOKEN_SECRET`
 - `DOWNLOAD_SIGNING_SECRET`
 - `SPOTIFY_CLIENT_ID`
 - `SPOTIFY_CLIENT_SECRET`
 
+## Copyright & License
 
-live site:-https://lumos-windows.falacylabs.workers.dev/download
+- **Lumos** original code, branding, design, and additions: Copyright (c) 2026 ikio-nen (Lumos).
+- Portions of this software are derived from [VedSoni-dev/backlit](https://github.com/VedSoni-dev/backlit), Copyright (c) 2026 backlit contributors, licensed under the **MIT License**. See [LICENSE](./LICENSE).
+- Bundled macOS adapter: `ungive/mediaremote-adapter` (BSD-3-Clause).
+- Bundled fonts: Google Fonts under the SIL Open Font License 1.1 (`OFL-NOTICE.txt`).
+- Not affiliated with Lumn, Verci, or Spotify.
+
+This repository is licensed under the MIT License. Anyone redistributing or modifying it must retain the copyright and permission notices in [LICENSE](./LICENSE).

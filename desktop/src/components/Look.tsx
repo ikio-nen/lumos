@@ -1,5 +1,5 @@
 // Appearance choices shared by the Controls window and the full-screen Appearance panel.
-import { BACKDROPS, EFFECTS, FONTS, LYRIC_COLORS, PALETTES, STYLES, type StagePrefs } from "../lib/options";
+import { BACKDROPS, EFFECTS, FONTS, GLOW_MODES, LYRIC_COLORS, PALETTES, STYLES, type StagePrefs } from "../lib/options";
 import { PRESETS } from "../lib/palette";
 import type { AppSettings, LyricStyle } from "../types";
 import { Choice, ColorPicker, Group, Icon, Slider, Switch } from "./ui";
@@ -81,6 +81,18 @@ export function LyricColorChoice({ settings, patch }: Props) {
   );
 }
 
+export function GlowModeChoice({ settings, patch }: Props) {
+  return (
+    <Choice
+      label="Lighting style"
+      look="tiles is-wide"
+      options={GLOW_MODES}
+      value={settings.glowMode}
+      onChange={(glowMode) => patch({ glowMode })}
+    />
+  );
+}
+
 export function PaletteChoice({ settings, patch, artColors }: Props & { artColors: string[] | null }) {
   const swatch = (id: string) => {
     if (id === "custom") return [settings.rimPrimary, settings.rimSecondary];
@@ -102,6 +114,7 @@ export function PaletteChoice({ settings, patch, artColors }: Props & { artColor
         <div className="ui-colors">
           <ColorPicker label="First colour" value={settings.rimPrimary} onChange={(c) => patch({ rimPrimary: c })} />
           <ColorPicker label="Second colour" value={settings.rimSecondary} onChange={(c) => patch({ rimSecondary: c })} />
+          <ColorPicker label="Rim highlight" value={settings.rimAccent} onChange={(c) => patch({ rimAccent: c })} />
         </div>
       )}
     </>

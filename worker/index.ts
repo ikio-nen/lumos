@@ -1,4 +1,10 @@
 import {
+  handleAuthLogin,
+  handleAuthLogout,
+  handleAuthMe,
+  handleAuthSignup,
+} from "./auth";
+import {
   emailsMatch,
   generateRawToken,
   isValidEmail,
@@ -824,6 +830,18 @@ export default {
       }
       if (path === "/api/config" && req.method === "GET") {
         return await handlePublicConfig(env);
+      }
+      if (path === "/api/auth/me" && req.method === "GET") {
+        return await handleAuthMe(req, env);
+      }
+      if (path === "/api/auth/signup" && req.method === "POST") {
+        return await handleAuthSignup(req, env);
+      }
+      if (path === "/api/auth/login" && req.method === "POST") {
+        return await handleAuthLogin(req, env);
+      }
+      if (path === "/api/auth/logout" && req.method === "POST") {
+        return await handleAuthLogout(req);
       }
       if (path === "/api/token/verify" && req.method === "POST") {
         return await handleVerifyToken(req, env);

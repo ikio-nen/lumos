@@ -7,10 +7,10 @@ import { Lyrics } from "../components/Lyrics";
 import { glowFor, lyricColorClass, lyricColorVars } from "../lib/colors";
 import type { Line } from "../lib/lrc";
 import { fetchCoverFromItunes, lookupLyricsAndArt } from "../lib/lrclib";
-import { useSyncedPlayback, type LocalTrackEvent } from "../lib/playback";
+import { useSyncedPlayback, ZERO_BANDS, type LocalTrackEvent } from "../lib/playback";
 import { cleanMediaMetadata, isBrowserPlayer } from "../lib/titleClean";
 import { useSettings } from "../lib/useSettings";
-import type { NowPlayingPayload } from "../types";
+import type { AudioBands, NowPlayingPayload } from "../types";
 
 export function OverlayView() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -22,11 +22,16 @@ export function OverlayView() {
   const [cleanArtUrl, setCleanArtUrl] = useState<string | null>(null);
   const [localOverride, setLocalOverride] = useState<LocalTrackEvent | null>(null);
   const audioLevelRef = useRef(0.0);
+  const audioBandsRef = useRef<AudioBands>({ ...ZERO_BANDS });
   const lastLookupKey = useRef("");
 
   useEffect(() => {
     const unlistenLevel = listen<number>("audio-level", (e) => {
       audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
+    });
+    const unlistenBands = listen<AudioBands>("audio-bands", ({ payload }) => {
+      audioBandsRef.current = payload;
+      audioLevelRef.current = Math.max(0, Math.min(1, payload.level));
     });
     const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => {
       setNp((prev) => {
@@ -60,6 +65,7 @@ export function OverlayView() {
 
     return () => {
       void unlistenLevel.then((f) => f());
+      void unlistenBands.then((f) => f());
       void unlistenNp.then((f) => f());
       void unlistenLocal.then((f) => f());
       void unlistenManual.then((f) => f());
@@ -104,6 +110,7 @@ export function OverlayView() {
     settings,
     audioLevelRef,
     rootRef,
+    audioBandsRef,
   );
 
   useEffect(() => {
@@ -147,6 +154,11 @@ export function OverlayView() {
         lowGpu={settings.gameModeLowGpu}
         reduceMotion={settings.reduceMotion}
         rotate={settings.rotateGlow}
+        mode={settings.glowMode}
+        motionSpeed={settings.motionSpeed}
+        spread={settings.glowSpread}
+        beatReact={settings.beatReact}
+        cornerGlow={settings.cornerGlow}
       />
       <div className="overlay-stage">
         {lines.length > 0 && (

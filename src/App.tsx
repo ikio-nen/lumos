@@ -4,13 +4,15 @@ import { DownloadPage } from "./pages/DownloadPage";
 import { AdminPage } from "./pages/AdminPage";
 import { DocsPage } from "./pages/DocsPage";
 import { ListenPage } from "./pages/ListenPage";
+import { LoginPage, type AuthUser } from "./pages/LoginPage";
 
-export type Route = "/" | "/download" | "/listen" | "/docs" | "/admin";
+export type Route = "/" | "/download" | "/listen" | "/docs" | "/login" | "/admin";
 
 function normalizePath(pathname: string): Route {
   if (pathname.startsWith("/download")) return "/download";
   if (pathname.startsWith("/listen")) return "/listen";
   if (pathname.startsWith("/docs")) return "/docs";
+  if (pathname.startsWith("/login")) return "/login";
   if (pathname.startsWith("/admin")) return "/admin";
   return "/";
 }
@@ -26,6 +28,16 @@ export default function App() {
   const [intense, setIntense] = useState(false);
   const [lowGpu, setLowGpu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { ok?: boolean; user?: AuthUser | null } | null) => {
+        if (d?.ok) setUser(d.user ?? null);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const onPop = () => setRoute(normalizePath(window.location.pathname));
@@ -90,6 +102,7 @@ export default function App() {
               {link("/download", "Download")}
               {link("/listen", "Listen")}
               {link("/docs", "Docs")}
+              {link("/login", user ? (user.displayName || user.email.split("@")[0]) : "Sign in")}
             </nav>
           </div>
         </header>
@@ -98,7 +111,8 @@ export default function App() {
           {route === "/" && (
             <LandingPage onPalette={setAccent} onPlayingChange={setIntense} />
           )}
-          {route === "/download" && <DownloadPage />}
+          {route === "/download" && <DownloadPage user={user} />}
+          {route === "/login" && <LoginPage user={user} onAuth={setUser} />}
           {route === "/listen" && (
             <ListenPage
               onPalette={setAccent}
