@@ -553,9 +553,7 @@ export function ListenPage({
                   onClick={(e) => {
                     if (!sp.configured) {
                       e.preventDefault();
-                      setSpError(
-                        "Set SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, and TOKEN_SECRET via wrangler secret first.",
-                      );
+                      setSpError("Spotify linking isn't available on this server right now.");
                     }
                   }}
                 >

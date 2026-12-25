@@ -11,8 +11,7 @@ export function DocsPage() {
     <div>
       <h1 className="section-title">Docs</h1>
       <p className="section-sub">
-        Lumos is a Tauri 2 desktop overlay for Windows, macOS and Linux, plus a web player and
-        downloads served by a Cloudflare Worker.
+        Lumos is a desktop overlay for Windows, macOS and Linux, plus a web player for local audio files.
       </p>
 
       <div className="grid-2" style={{ marginBottom: 16 }}>
@@ -31,7 +30,7 @@ export function DocsPage() {
         <div className="card">
           <h3>Privacy</h3>
           <p>
-            Lumos measures the loudness of your system audio in memory. No audio is ever saved or
+            Lumos measures the energy of your system audio in memory only. No audio is ever saved or
             uploaded. Local files (MP3, M4A, FLAC, WAV, OGG, MP4, .lrc) stay on disk. Connecting
             Spotify asks for your current and recently played songs only. Both start switched off, and
             disconnecting deletes the stored tokens at once.
@@ -59,33 +58,11 @@ export function DocsPage() {
         </p>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h3>Cloudflare setup (hold deploy until approved)</h3>
-        <pre className="code">{`# 1. Authenticate Wrangler
-npx wrangler login
-
-# 2. Provision resources (only when Ikio approves)
-npx wrangler d1 create lumos-db
-npx wrangler r2 bucket create lumos-installers
-npx wrangler kv namespace create CONFIG
-
-# 3. Apply D1 schema
-npx wrangler d1 migrations apply lumos-db --remote
-
-# 4. Set secrets (never commit these)
-npx wrangler secret put ADMIN_TOKEN
-npx wrangler secret put TOKEN_SECRET
-npx wrangler secret put DOWNLOAD_SIGNING_SECRET
-npx wrangler secret put SPOTIFY_CLIENT_ID
-npx wrangler secret put SPOTIFY_CLIENT_SECRET`}</pre>
-      </div>
-
       <div className="card">
-        <h3>Licence and attribution</h3>
+        <h3>License</h3>
         <p>
-          MIT License. Derived from <span className="mono">VedSoni-dev/backlit</span> (reverse
-          engineered from the MIT-licensed reference only; original licence notice preserved in{" "}
-          <span className="mono">LICENSE</span>). Not affiliated with Verci, Lumn, or Spotify.
+          MIT License. See <span className="mono">LICENSE</span> for full copyright and third-party
+          notices. Not affiliated with Verci, Lumn, or Spotify.
         </p>
       </div>
     </div>

@@ -127,7 +127,7 @@ export default function App() {
 
         <footer className="footer-wrap">
           <div className="footer">
-            <span>Lumos is free under the MIT licence. Derived from VedSoni-dev/backlit. Not affiliated with Lumn, Verci, or Spotify.</span>
+            <span>Lumos is free under the MIT licence. Not affiliated with Lumn, Verci, or Spotify.</span>
           </div>
           {route === "/" && (
             <div className="footer-wordmark" aria-hidden="true">
