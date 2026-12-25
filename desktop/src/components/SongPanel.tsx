@@ -67,6 +67,7 @@ export function SongPanel({
 }) {
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [linkFailed, setLinkFailed] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const [state, title, help] = describe(song);
   const searching = song.lyricsKind === "loading";
@@ -170,9 +171,18 @@ export function SongPanel({
 
       <Group
         title="Spotify account"
-        hint="Optional. Songs you play in Spotify already work. Connecting shows your recently played songs on the Lumos website. You need the access token sent to your email."
+        hint={
+          linkFailed
+            ? `Couldn't open your browser. Go to ${settings.portalUrl}`
+            : "Optional. Songs you play in Spotify already work. Connecting shows your recently played songs on the Lumos website. You need the access token sent to your email."
+        }
         action={
-          <Button onClick={() => void invoke("open_external_url", { url: settings.portalUrl }).catch(() => {})}>
+          <Button
+            onClick={() => {
+              setLinkFailed(false);
+              void invoke("open_external_url", { url: settings.portalUrl }).catch(() => setLinkFailed(true));
+            }}
+          >
             Connect
           </Button>
         }

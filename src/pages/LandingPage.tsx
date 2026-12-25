@@ -10,7 +10,23 @@ import { navigate } from "../App";
 import { isDesktop, OS_NAMES, visitorOs, type DesktopOs } from "../lib/platform";
 
 type MoodId = "velvet" | "afterglow" | "glacier" | "emerald" | "silver";
-type FontPack = "calm" | "poster" | "mono" | "serif" | "round";
+type FontPack =
+  | "calm"
+  | "poster"
+  | "mono"
+  | "serif"
+  | "round"
+  | "bebas"
+  | "montserrat"
+  | "poppins"
+  | "grotesk"
+  | "righteous"
+  | "caveat"
+  | "dela"
+  | "marker"
+  | "dmsans"
+  | "sacramento"
+  | "oswald";
 type LyricStyle = "sing" | "poster" | "thread";
 
 type Mood = {
@@ -30,11 +46,22 @@ type LoopStep = {
 };
 
 const FONT_PACKS: { id: FontPack; label: string }[] = [
-  { id: "calm", label: "Clean" },
-  { id: "poster", label: "Poster" },
-  { id: "mono", label: "Mono" },
-  { id: "serif", label: "Serif" },
-  { id: "round", label: "Round" },
+  { id: "calm", label: "Manrope" },
+  { id: "poster", label: "Anton" },
+  { id: "mono", label: "JetBrains Mono" },
+  { id: "serif", label: "Instrument Serif" },
+  { id: "round", label: "Nunito" },
+  { id: "bebas", label: "Bebas Neue" },
+  { id: "montserrat", label: "Montserrat" },
+  { id: "poppins", label: "Poppins" },
+  { id: "grotesk", label: "Space Grotesk" },
+  { id: "righteous", label: "Righteous" },
+  { id: "caveat", label: "Caveat" },
+  { id: "dela", label: "Dela Gothic One" },
+  { id: "marker", label: "Permanent Marker" },
+  { id: "dmsans", label: "DM Sans" },
+  { id: "sacramento", label: "Sacramento" },
+  { id: "oswald", label: "Oswald" },
 ];
 
 const LYRIC_STYLES: { id: LyricStyle; label: string }[] = [
@@ -387,7 +414,7 @@ export function LandingPage({
             A calm rim of colour follows your music, and lyrics light up word by word right on your desktop.
           </p>
           <div className="hero-actions">
-            <button type="button" className="btn btn-primary" onClick={() => navigate("/download")}>
+            <button type="button" className="btn btn-primary" onClick={() => navigate(isDesktop(os) ? `/download?os=${os}&get` : "/download")}>
               {isDesktop(os) ? `Download for ${OS_NAMES[os]}` : "Download"}
             </button>
             <button type="button" className="btn" onClick={() => navigate("/listen")}>
@@ -791,7 +818,7 @@ export function LandingPage({
               key={o}
               type="button"
               className={`btn${o === os ? " btn-primary" : ""}`}
-              onClick={() => navigate(`/download?os=${o}`)}
+              onClick={() => navigate(`/download?os=${o}${os === "mobile" ? "" : "&get"}`)}
             >
               {OS_NAMES[o]}
             </button>

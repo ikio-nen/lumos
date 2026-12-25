@@ -92,7 +92,7 @@ export function LoginPage({
         {mode === "signup" ? "Create account" : "Sign in"}
       </h1>
       <p className="section-sub">
-        Lumos is free and open source. Sign in with your email and password to download the installer — no invite token needed.
+        Lumos is free and open source. You don&rsquo;t need an account to download it.
       </p>
 
       <div className="card">

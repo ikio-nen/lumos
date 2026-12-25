@@ -490,7 +490,8 @@ input[type="range"]:disabled {
   color: var(--accent);
 }
 .ui-font-sample {
-  width: 30px;
+  flex: none;
+  width: 38px;
   font-family: var(--fp-family, inherit);
   font-weight: var(--fp-weight, 600);
   font-size: 20px;

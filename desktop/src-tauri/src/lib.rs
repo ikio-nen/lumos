@@ -242,7 +242,7 @@ fn download_and_run_update() -> Result<String, String> {
     let mut bytes = Vec::new();
     let res = agent.get(UPDATE_URL).call().map_err(|e| format!("Download failed: {e}"))?;
     std::io::Read::read_to_end(&mut res.into_reader(), &mut bytes).map_err(|e| format!("Read error: {e}"))?;
-    external::verify_update(&bytes, &signature)?;
+    external::verify_update(&bytes, &signature, env!("CARGO_PKG_VERSION"))?;
     let temp_path = std::env::temp_dir().join("Lumos-Update-Setup.exe");
     std::fs::write(&temp_path, &bytes).map_err(|e| format!("Could not save installer: {e}"))?;
 
@@ -251,7 +251,7 @@ fn download_and_run_update() -> Result<String, String> {
     Ok(temp_path.to_string_lossy().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_external_url(url: String) -> Result<(), String> {
     external::shell_open(external::checked_url(&url)?.as_str())
 }
@@ -413,7 +413,7 @@ fn list_monitors(app: AppHandle) -> Vec<MonitorInfo> {
             let size = m.size();
             MonitorInfo {
                 index,
-                primary: primary_name.as_deref() == Some(name.as_str()) || index == 0,
+                primary: primary_name.as_ref().map_or(index == 0, |primary| *primary == name),
                 name,
                 width: size.width,
                 height: size.height,
@@ -651,6 +651,12 @@ pub fn run() {
                     let _ = controls.set_focus();
                 }
             });
+        }
+        // Clicking the Dock icon.
+        #[cfg(target_os = "macos")]
+        if let (tauri::RunEvent::Reopen { .. }, Some(controls)) = (&event, _app.get_webview_window("controls")) {
+            let _ = controls.show();
+            let _ = controls.set_focus();
         }
         if matches!(event, tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }) {
             running_for_exit.store(false, Ordering::Relaxed);

@@ -2,7 +2,7 @@
 // macOS 15.4+ only lets Apple-signed programs read MediaRemote, so /usr/bin/perl loads the adapter for us.
 
 use crate::host;
-use crate::smtc::{now_ms, NowPlayingPayload, SmtcStatus};
+use crate::smtc::{now_ms, NowPlayingPayload, SmtcStatus, OWN_ALBUM};
 use serde::Deserialize;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
@@ -37,6 +37,9 @@ struct Message {
 impl Track {
     fn into_payload(self, now: i64) -> Option<NowPlayingPayload> {
         let title = self.title.filter(|t| !t.is_empty())?;
+        if self.album.as_deref() == Some(OWN_ALBUM) {
+            return None;
+        }
         let playing = self.playing.unwrap_or(false);
         let duration = self.duration_micros.unwrap_or(0.0).max(0.0) / 1e6;
         let mut position = self.elapsed_time_micros.unwrap_or(0.0).max(0.0) / 1e6;
@@ -195,6 +198,12 @@ mod tests {
         assert_eq!(playing.source_app.as_deref(), Some("com.apple.Safari"));
         assert_eq!(track(&json(false)).into_payload(1_005_000).unwrap().position, 10.0);
         assert_eq!(track(&json(true)).into_payload(9_000_000).unwrap().position, 200.0);
+    }
+
+    #[test]
+    fn skips_our_own_local_file() {
+        let json = r#"{"payload":{"title":"Song","album":"Lumos local file","playing":true}}"#;
+        assert!(track(json).into_payload(0).is_none());
     }
 
     #[test]

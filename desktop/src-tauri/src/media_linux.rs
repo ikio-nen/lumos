@@ -1,6 +1,6 @@
 // Linux now-playing over MPRIS (D-Bus): Spotify, Firefox, Chromium, VLC, Rhythmbox and most players.
 
-use crate::smtc::{now_ms, NowPlayingPayload, SmtcStatus};
+use crate::smtc::{now_ms, NowPlayingPayload, SmtcStatus, OWN_ALBUM};
 use base64::Engine;
 use mpris::{PlaybackStatus, Player, PlayerFinder};
 use std::io::Read;
@@ -22,6 +22,18 @@ fn is_playing(player: &Player) -> bool {
     player.get_playback_status().is_ok_and(|s| s == PlaybackStatus::Playing)
 }
 
+/// Like PlayerFinder::find_active, but skips the local file Lumos itself is playing.
+fn active_player(finder: &PlayerFinder) -> Option<Player> {
+    let mut players = finder.find_all().ok()?;
+    players.retain(|p| !p.get_metadata().is_ok_and(|m| m.album_name() == Some(OWN_ALBUM)));
+    players.into_iter().min_by_key(|p| match p.get_playback_status() {
+        Ok(PlaybackStatus::Playing) => 0,
+        Ok(PlaybackStatus::Paused) => 1,
+        _ if p.get_metadata().is_ok_and(|m| !m.is_empty()) => 2,
+        _ => 3,
+    })
+}
+
 impl Reader {
     pub fn new() -> Result<Self, String> {
         Ok(Self {
@@ -40,7 +52,7 @@ impl Reader {
     }
 
     pub fn poll(&mut self) -> Option<NowPlayingPayload> {
-        let player = self.finder.find_active().ok()?;
+        let player = active_player(&self.finder)?;
         let meta = player.get_metadata().ok()?;
         let title = meta.title().filter(|t| !t.is_empty())?.to_string();
         let artist = meta.artists().map(|a| a.join(", ")).unwrap_or_default();
@@ -52,7 +64,7 @@ impl Reader {
         let track = format!("{}|{artist}|{title}", player.bus_name());
         let same_track = track == self.track;
         let elapsed = (now - self.polled_at) as f64 / 1000.0;
-        self.position = next_position(same_track && playing, raw, self.raw_position, self.position, elapsed);
+        self.position = next_position(same_track, playing, raw, self.raw_position, self.position, elapsed);
         if duration > 0.0 {
             self.position = self.position.min(duration);
         }
@@ -80,12 +92,12 @@ impl Reader {
     }
 }
 
-/// Some players never update Position while playing, so keep time ourselves when it is stuck.
-fn next_position(playing_same_track: bool, raw: f64, last_raw: f64, last: f64, elapsed: f64) -> f64 {
-    if playing_same_track && raw == last_raw {
-        last + elapsed
-    } else {
-        raw
+/// Some players never update Position, so keep time ourselves while it is stuck, and hold it when paused.
+fn next_position(same_track: bool, playing: bool, raw: f64, last_raw: f64, last: f64, elapsed: f64) -> f64 {
+    match (same_track && raw == last_raw, playing) {
+        (true, true) => last + elapsed,
+        (true, false) => last,
+        _ => raw,
     }
 }
 
@@ -111,7 +123,7 @@ fn load_art(url: &str) -> Option<String> {
 pub fn probe_status() -> SmtcStatus {
     let players = PlayerFinder::new().map_err(|e| e.to_string()).and_then(|finder| {
         let count = finder.find_all().map_err(|e| e.to_string())?.len();
-        Ok((count, finder.find_active().ok()))
+        Ok((count, active_player(&finder)))
     });
     match players {
         Ok((session_count, active)) => SmtcStatus {
@@ -133,7 +145,7 @@ pub fn probe_status() -> SmtcStatus {
 
 pub fn control_media(action: &str) -> Result<(), String> {
     let finder = PlayerFinder::new().map_err(|e| e.to_string())?;
-    let player = finder.find_active().map_err(|_| "No active media session".to_string())?;
+    let player = active_player(&finder).ok_or("No active media session")?;
     match action {
         "toggle" => player.play_pause(),
         "next" => player.next(),
@@ -149,9 +161,11 @@ mod tests {
 
     #[test]
     fn keeps_time_when_player_does_not() {
-        assert_eq!(next_position(true, 5.0, 5.0, 5.0, 0.5), 5.5); // stuck: advance
-        assert_eq!(next_position(true, 5.5, 5.0, 5.0, 0.5), 5.5); // moving: trust it
-        assert_eq!(next_position(true, 90.0, 5.0, 60.0, 0.5), 90.0); // seek
-        assert_eq!(next_position(false, 5.0, 5.0, 60.0, 0.5), 5.0); // paused or new track
+        assert_eq!(next_position(true, true, 5.0, 5.0, 5.0, 0.5), 5.5); // stuck: advance
+        assert_eq!(next_position(true, true, 5.5, 5.0, 5.0, 0.5), 5.5); // moving: trust it
+        assert_eq!(next_position(true, true, 90.0, 5.0, 60.0, 0.5), 90.0); // seek
+        assert_eq!(next_position(true, false, 0.0, 0.0, 60.0, 0.5), 60.0); // paused while stuck: hold
+        assert_eq!(next_position(true, false, 5.0, 4.5, 4.5, 0.5), 5.0); // paused, player reports: trust it
+        assert_eq!(next_position(false, true, 0.0, 0.0, 60.0, 0.5), 0.0); // new track
     }
 }

@@ -50,7 +50,7 @@ function savedPins(): LyricStyle[] {
 }
 
 export function ControlsView() {
-  const { settings, view, patch } = useSettings();
+  const { settings, view, patch, saved } = useSettings();
   const prefs = useStagePrefs();
   const { setChords } = prefs;
   const song = useSong(settings, patch, () => setChords(true));
@@ -89,15 +89,18 @@ export function ControlsView() {
     })().catch(() => {});
 
     const old = legacyPrefs((key) => localStorage.getItem(key));
-    if (Object.keys(old).length) {
-      patch(old);
-      localStorage.removeItem("lumos:rotateGlow");
-      localStorage.removeItem("lumos:lyricColorMode");
-    }
+    if (Object.keys(old).length) patch(old);
 
     const unlisten = listen<boolean>("overlay-visible", (e) => setOverlayShown(e.payload));
     return () => void unlisten.then((stop) => stop()).catch(() => {});
   }, [patch]);
+
+  // The old copy goes only once the new one is on disk.
+  useEffect(() => {
+    if (!saved) return;
+    localStorage.removeItem("lumos:rotateGlow");
+    localStorage.removeItem("lumos:lyricColorMode");
+  }, [saved]);
 
   const goFullScreen = useCallback(
     async (on: boolean, next?: Section) => {
@@ -119,6 +122,22 @@ export function ControlsView() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [fullScreen, goFullScreen]);
+
+  // Someone can also leave full screen with the system's own button.
+  // ponytail: on Linux isFullscreen() only knows what Lumos itself asked for, so there this never fires.
+  useEffect(() => {
+    if (!fullScreen) return;
+    const win = getCurrentWindow();
+    const unlisten = win.onResized(() => {
+      void win
+        .isFullscreen()
+        .then((on) => {
+          if (!on) void goFullScreen(false);
+        })
+        .catch(() => {});
+    });
+    return () => void unlisten.then((stop) => stop()).catch(() => {});
   }, [fullScreen, goFullScreen]);
 
   const { player } = song;
@@ -201,8 +220,13 @@ export function ControlsView() {
 
           <main key={section} aria-label={title}>
             <h1>{title}</h1>
+            {saved === false && (
+              <p className="lead" role="alert">
+                Your changes couldn't be saved and will be lost when Lumos closes. Check that your disk isn't full.
+              </p>
+            )}
             {(section === "lyrics" || section === "glow") && (
-              <Preview settings={view} glowColors={glowColors} artUrl={player.art} />
+              <Preview settings={view} glowColors={glowColors} artUrl={player.art} genre={song.genre} />
             )}
 
             {section === "lyrics" && (

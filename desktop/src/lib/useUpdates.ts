@@ -12,13 +12,13 @@ function isNewer(remote: string, local: string): boolean {
 
 export function useUpdates(portalUrl: string) {
   const [found, setFound] = useState<{ latest: string; notes: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"checking" | "downloading" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const origin = URL.canParse(portalUrl) ? new URL(portalUrl).origin : SITE;
   const available = found !== null && isNewer(found.latest, VERSION);
 
   const check = useCallback(async () => {
-    setBusy(true);
+    setBusy("checking");
     setMessage(null);
     try {
       const data = JSON.parse(await invoke<string>("http_get_json", { url: `${origin}/api/config` })) as {
@@ -29,24 +29,27 @@ export function useUpdates(portalUrl: string) {
     } catch {
       setMessage("Couldn't check for updates. Check your internet connection and try again.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }, [origin]);
 
+  const openSite = () => {
+    const url = `${origin}/download`;
+    setMessage(null);
+    void invoke("open_external_url", { url }).catch(() => setMessage(`Couldn't open your browser. Go to ${url}`));
+  };
+
   const install = async () => {
-    if (PLATFORM !== "windows") {
-      void invoke("open_external_url", { url: `${origin}/download` }).catch(() => {});
-      return;
-    }
-    setBusy(true);
-    setMessage("Downloading the update");
+    if (PLATFORM !== "windows") return openSite();
+    setBusy("downloading");
+    setMessage(null);
     try {
       await invoke<string>("download_and_run_update");
       setMessage("The installer is open. Close Lumos to finish updating.");
     } catch (err) {
       setMessage(String(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -56,6 +59,6 @@ export function useUpdates(portalUrl: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { available, latest: found?.latest ?? VERSION, notes: found?.notes ?? "", busy, message, checked: found !== null, check, install, site: origin };
+  return { available, latest: found?.latest ?? VERSION, notes: found?.notes ?? "", busy, message, checked: found !== null, check, install, openSite };
 }
 export type Updates = ReturnType<typeof useUpdates>;

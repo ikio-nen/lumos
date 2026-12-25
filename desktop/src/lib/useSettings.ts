@@ -22,6 +22,8 @@ export function useSettings() {
   const unsaved = useRef<Partial<AppSettings>>({});
   const timer = useRef<number | null>(null);
   const loaded = useRef(false);
+  /** Whether the last save worked; null before the first one. */
+  const [saved, setSaved] = useState<boolean | null>(null);
   const [systemReduces, setSystemReduces] = useState(REDUCED.matches);
 
   useEffect(() => {
@@ -39,8 +41,15 @@ export function useSettings() {
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = null;
     if (!loaded.current) return; // saving now would replace the user's file with defaults
+    const change = unsaved.current;
     unsaved.current = {};
-    await invoke("save_settings", { settings: latest.current }).catch(() => {});
+    try {
+      await invoke("save_settings", { settings: latest.current });
+      setSaved(true);
+    } catch {
+      unsaved.current = { ...change, ...unsaved.current }; // goes along with the next change
+      setSaved(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -83,5 +92,5 @@ export function useSettings() {
     [settings, systemReduces],
   );
 
-  return { settings, view, patch };
+  return { settings, view, patch, saved };
 }

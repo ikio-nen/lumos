@@ -51,10 +51,24 @@ export function parseRelease(raw: unknown): Release | null {
 }
 
 // ponytail: cached per Worker isolate; move to KV if GitHub ever rate-limits these reads.
-let cached: { release: Release | null; until: number } = { release: null, until: 0 };
+let cached: { release: Release | null | undefined; until: number } = { release: undefined, until: 0 };
 
-/** The latest published release, or null when there is none or GitHub was never reachable. */
-export async function latestRelease(now = Date.now()): Promise<Release | null> {
+/** Open a published file. Null when GitHub refuses, fails, or takes too long to start answering. */
+export async function openReleaseFile(url: string): Promise<ReadableStream | null> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 8000);
+  try {
+    const res = await fetch(url, { headers: { "user-agent": "lumos-worker" }, signal: abort.signal });
+    return res.ok ? res.body : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer); // only the wait is limited, not the download itself
+  }
+}
+
+/** The latest published release, null when GitHub says there is none, or undefined when we can't tell. */
+export async function latestRelease(now = Date.now()): Promise<Release | null | undefined> {
   if (now < cached.until) return cached.release;
   try {
     const res = await fetch(LATEST_MANIFEST, {
@@ -66,6 +80,7 @@ export async function latestRelease(now = Date.now()): Promise<Release | null> {
       cached = { release, until: now + FRESH_MS };
       return release;
     }
+    if (res.status === 404) cached.release ??= null;
   } catch {
     // Keep the last good answer below.
   }

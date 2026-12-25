@@ -19,10 +19,12 @@ export function Preview({
   settings,
   glowColors,
   artUrl,
+  genre = null,
 }: {
   settings: AppSettings;
   glowColors: string[];
   artUrl?: string | null;
+  genre?: string | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(6);
@@ -101,6 +103,7 @@ export function Preview({
             sung={sung}
             style={settings.lyricStyle}
             fontPack={settings.fontPack}
+            genre={genre}
             scale={(settings.lyricStyle === "sing" ? 0.62 : 0.44) * settings.lyricSize}
             position={settings.lyricPosition}
             accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}

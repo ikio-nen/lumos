@@ -22,13 +22,14 @@ pub fn checked_url(raw: &str) -> Result<Url, String> {
     }
 }
 
-/// Check an installer against the built-in public key. The signature must be made offline with
-/// `tauri signer sign`, so neither the server nor its admin token can approve a binary.
-pub fn verify_update(installer: &[u8], signature: &str) -> Result<(), String> {
-    verify_with_key(UPDATE_PUBKEY, installer, signature)
+/// Check an installer against the built-in public key. The release workflow signs it with
+/// `tauri signer sign --app-version`, so neither the website nor its admin token can approve a binary,
+/// or pass off an old one as an update.
+pub fn verify_update(installer: &[u8], signature: &str, current: &str) -> Result<(), String> {
+    verify_with_key(UPDATE_PUBKEY, installer, signature, current)
 }
 
-fn verify_with_key(pubkey: &str, installer: &[u8], signature: &str) -> Result<(), String> {
+fn verify_with_key(pubkey: &str, installer: &[u8], signature: &str, current: &str) -> Result<(), String> {
     if pubkey.trim().is_empty() {
         return Err("This build has no update key. Download the installer from the website instead.".to_string());
     }
@@ -38,7 +39,20 @@ fn verify_with_key(pubkey: &str, installer: &[u8], signature: &str) -> Result<()
     let key = PublicKey::decode(&unwrap_base64(pubkey)?).map_err(|e| format!("Bad update key: {e}"))?;
     let sig = Signature::decode(&unwrap_base64(signature)?).map_err(|e| format!("Bad update signature: {e}"))?;
     key.verify(installer, &sig, false)
-        .map_err(|_| "Update signature does not match, so it was not installed".to_string())
+        .map_err(|_| "Update signature does not match, so it was not installed".to_string())?;
+    // The signature covers this comment too: tab-separated `name:value` fields.
+    let signed = sig.trusted_comment().split('\t').find_map(|field| field.strip_prefix("version:"));
+    match (signed.and_then(version_parts), version_parts(current)) {
+        (Some(new), Some(old)) if new > old => Ok(()),
+        (None, _) => Err("This update does not say which version it is, so it was not installed".to_string()),
+        _ => Err("This update is not newer than your version, so it was not installed".to_string()),
+    }
+}
+
+/// `1.10.2` as numbers, so versions compare correctly. None for anything else.
+fn version_parts(version: &str) -> Option<[u64; 3]> {
+    let parts: Option<Vec<u64>> = version.trim().split('.').map(|part| part.parse().ok()).collect();
+    parts?.try_into().ok()
 }
 
 /// Tauri wraps minisign's text files in one more layer of base64.
@@ -72,10 +86,23 @@ pub fn shell_open(target: &str) -> Result<(), String> {
 #[cfg(not(target_os = "windows"))]
 pub fn shell_open(target: &str) -> Result<(), String> {
     let program = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
-    let mut child = crate::host::command(program)
+    let child = crate::host::command(program)
         .arg(target)
         .spawn()
         .map_err(|e| format!("Could not open it: {e}"))?;
+    check_opened(child)
+}
+
+/// A failed open exits at once with an error. A working one may stay around as long as the browser does.
+#[cfg(not(target_os = "windows"))]
+fn check_opened(mut child: std::process::Child) -> Result<(), String> {
+    for _ in 0..20 {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(status)) => return Err(format!("Could not open it ({status})")),
+            _ => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    }
     std::thread::spawn(move || child.wait());
     Ok(())
 }
@@ -84,9 +111,12 @@ pub fn shell_open(target: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    // Throwaway key pair; the private half was discarded after signing "lumos test installer".
-    const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQzNEFFNjYxOTNFODc4QjIKUldTeWVPaVRZZVpLUTlPUWpJYXVjMmp5djJmcDhIeEIrVnVuc3VmUG1PWXBnQVFrbDUyNnJJWXYK";
-    const SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTeWVPaVRZZVpLUTFWLzRFSEZiT0t3ckhjeHdicnFMcG5wZWtqWktISEg5VGc5QllWaWo1ZXdSYm9OeFhoRjFBZWF5dGJBMGk4dWh3WTJubU9ua1lmc1QvRmRWeDZvZkFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTUyMDc4CWZpbGU6dC5iaW4KQXIzUHc1eUF1bDVEdnFXdnYwTzVJQzF5NHBxMzd6NFdJa3dscGx6ZVJaaEd6TmZtaTlqcDIyVlNDYUMwckpqbFhKR3dMYVRnc3M2SDM0Wkd6b1hJQXc9PQo=";
+    // Throwaway key pairs; the private halves were discarded after signing "lumos test installer".
+    // The first was signed with `--app-version 0.4.0`, the second without a version.
+    const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJCQzMzN0U3RkEwRkRBODAKUldTQTJnLzY1emZEdXlBV3BtUWU5TVRHSnRkQUhPUHVpSE9zb3Vvd1pvY3Jvek1sYWRxZnpsSGYK";
+    const SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTQTJnLzY1emZEdXpTeTJCMGdzUC8weVQxQlU1K3lhUlM4MEJtRmVoV2MrcXhVWVN3T2k1VHk4UUVnbVJxaDJKYjRNdTl2eEJvSzdIWWsvQ1RCOUVZWWJId2ZWM1U3UGdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTk3OTAyCWZpbGU6dC5iaW4JdmVyc2lvbjowLjQuMApQZlJIVUx0V1RwdmsyaUoxZ2pIZWNFNnh5T1drNUczSG1qbjdlQXFNS25CVGFvRGpMbmpQVmhRa0wyUVhCa1A1S2FsTzZzaVdJTXprRmhTU3c0OHdBZz09Cg==";
+    const UNVERSIONED_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQzNEFFNjYxOTNFODc4QjIKUldTeWVPaVRZZVpLUTlPUWpJYXVjMmp5djJmcDhIeEIrVnVuc3VmUG1PWXBnQVFrbDUyNnJJWXYK";
+    const UNVERSIONED_SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTeWVPaVRZZVpLUTFWLzRFSEZiT0t3ckhjeHdicnFMcG5wZWtqWktISEg5VGc5QllWaWo1ZXdSYm9OeFhoRjFBZWF5dGJBMGk4dWh3WTJubU9ua1lmc1QvRmRWeDZvZkFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTUyMDc4CWZpbGU6dC5iaW4KQXIzUHc1eUF1bDVEdnFXdnYwTzVJQzF5NHBxMzd6NFdJa3dscGx6ZVJaaEd6TmZtaTlqcDIyVlNDYUMwckpqbFhKR3dMYVRnc3M2SDM0Wkd6b1hJQXc9PQo=";
 
     #[test]
     fn urls() {
@@ -108,10 +138,29 @@ mod tests {
     #[test]
     fn update_signatures() {
         let data = b"lumos test installer";
-        assert_eq!(verify_with_key(KEY, data, SIG), Ok(()));
-        assert!(verify_with_key(KEY, b"tampered installer", SIG).is_err());
-        assert!(verify_with_key(KEY, data, "").is_err());
-        assert!(verify_with_key(KEY, data, "garbage").is_err());
-        assert!(verify_with_key("", data, SIG).is_err());
+        assert_eq!(verify_with_key(KEY, data, SIG, "0.3.9"), Ok(()));
+        assert!(verify_with_key(KEY, b"tampered installer", SIG, "0.3.9").is_err());
+        assert!(verify_with_key(KEY, data, "", "0.3.9").is_err());
+        assert!(verify_with_key(KEY, data, "garbage", "0.3.9").is_err());
+        assert!(verify_with_key("", data, SIG, "0.3.9").is_err());
+    }
+
+    #[test]
+    fn refuses_updates_that_are_not_newer() {
+        let data = b"lumos test installer"; // signed as 0.4.0
+        assert!(verify_with_key(KEY, data, SIG, "0.4.0").is_err());
+        assert!(verify_with_key(KEY, data, SIG, "0.10.0").is_err());
+        let unversioned = verify_with_key(UNVERSIONED_KEY, data, UNVERSIONED_SIG, "0.3.9");
+        assert!(unversioned.unwrap_err().contains("which version"));
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn notices_a_failed_open() {
+        let run = |script: &str| {
+            check_opened(std::process::Command::new("sh").args(["-c", script]).spawn().unwrap())
+        };
+        assert!(run("exit 0").is_ok());
+        assert!(run("exit 3").is_err());
     }
 }

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, type CSSProperties } from "react";
 import type { Line } from "../lib/lrc";
 import { resolveMixStyle } from "../lib/options";
+import { fontFor } from "../lib/songFont";
 import type { FontPack, LyricAlign, LyricPosition, LyricStyle } from "../types";
 
 import { Lyrics as BacklitLyrics, type StyleId as BacklitStyleId } from "./BacklitLyrics";
@@ -33,12 +34,6 @@ const BACKLIT_STYLES = new Set<string>([
   "drop",
 ]);
 
-function resolveFontPack(style: LyricStyle, pack: FontPack): Exclude<FontPack, "auto"> {
-  if (pack !== "auto") return pack;
-  if (style === "poster" || style === "flash") return "poster";
-  return "calm";
-}
-
 /** Deterministic PRNG (mulberry32) so randomized layouts stay stable during a line. */
 function seededRng(seed: number): () => number {
   let a = seed >>> 0;
@@ -64,6 +59,7 @@ export function Lyrics({
   sung,
   style,
   fontPack = "auto",
+  genre,
   scale,
   position,
   meta,
@@ -82,6 +78,7 @@ export function Lyrics({
   wordProgress?: number;
   style: LyricStyle;
   fontPack?: FontPack;
+  genre?: string | null;
   scale: number;
   position: LyricPosition;
   meta?: string;
@@ -119,7 +116,7 @@ export function Lyrics({
   const activeStyle = resolveMixStyle(style, index, mixMode);
   const posClass = `pos-${position}`;
   const alignClass = align ? `align-${align}` : "align-center";
-  const fpClass = `fp-${resolveFontPack(activeStyle, fontPack)}`;
+  const fpClass = `fp-${fontFor(activeStyle, fontPack, genre)}`;
   const fpOverrideClass = fontPack !== "auto" ? `fp-override ${fpClass}` : "";
   const mixAttr = mixMode ? "1" : undefined;
 

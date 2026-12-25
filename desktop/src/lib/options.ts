@@ -79,12 +79,23 @@ export const LYRIC_ALIGNS: Option<LyricAlign>[] = [
 ];
 
 export const FONTS: Option<FontPack>[] = [
-  { id: "auto", label: "Auto" },
-  { id: "calm", label: "Clean" },
-  { id: "poster", label: "Poster" },
-  { id: "mono", label: "Mono" },
-  { id: "serif", label: "Serif" },
-  { id: "round", label: "Round" },
+  { id: "auto", label: "Auto", hint: "Fits the song's genre" },
+  { id: "calm", label: "Manrope", hint: "Any song" },
+  { id: "poster", label: "Anton", hint: "Big hooks" },
+  { id: "mono", label: "JetBrains Mono", hint: "Typed out" },
+  { id: "serif", label: "Instrument Serif", hint: "Classical, jazz, blues" },
+  { id: "round", label: "Nunito", hint: "Children's music" },
+  { id: "bebas", label: "Bebas Neue", hint: "Hip-hop, rap" },
+  { id: "montserrat", label: "Montserrat", hint: "Pop" },
+  { id: "poppins", label: "Poppins", hint: "Indie, lo-fi, chill" },
+  { id: "grotesk", label: "Space Grotesk", hint: "Electronic, dance" },
+  { id: "righteous", label: "Righteous", hint: "Funk, soul, disco, R&B" },
+  { id: "caveat", label: "Caveat", hint: "Country, folk" },
+  { id: "dela", label: "Dela Gothic One", hint: "Trap, experimental" },
+  { id: "marker", label: "Permanent Marker", hint: "Rock, punk" },
+  { id: "dmsans", label: "DM Sans", hint: "Ambient, new age" },
+  { id: "sacramento", label: "Sacramento", hint: "Holiday, lounge" },
+  { id: "oswald", label: "Oswald", hint: "Metal" },
 ];
 
 /** "custom" is not a mode of its own: it means the lyrics stop following the cover. */

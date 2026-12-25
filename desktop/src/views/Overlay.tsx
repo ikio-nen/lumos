@@ -7,8 +7,9 @@ import { Lyrics } from "../components/Lyrics";
 import { glowFor, lyricColorClass, lyricColorVars } from "../lib/colors";
 import type { Line } from "../lib/lrc";
 import { fetchCoverFromItunes, lookupLyricsAndArt } from "../lib/lrclib";
-import { useSyncedPlayback, ZERO_BANDS, type LocalTrackEvent } from "../lib/playback";
+import { usePlayerArt, useSyncedPlayback, ZERO_BANDS, type LocalTrackEvent } from "../lib/playback";
 import { cleanMediaMetadata, isBrowserPlayer } from "../lib/titleClean";
+import { useGenre } from "../lib/useGenre";
 import { useSettings } from "../lib/useSettings";
 import type { AudioBands, NowPlayingPayload } from "../types";
 
@@ -27,8 +28,17 @@ export function OverlayView() {
   const audioBandsRef = useRef<AudioBands>({ ...ZERO_BANDS });
   const lastLookupKey = useRef("");
   const cursorTimerRef = useRef(0);
+  const playerArt = usePlayerArt(
+    localOverride ? null : (np?.thumbnailDataUrl ?? null),
+    setArtColors,
+    setArtEdgeColors,
+  );
 
   useEffect(() => {
+    // The first event can be sent before this window listens.
+    void invoke<NowPlayingPayload | null>("get_now_playing")
+      .then((p) => p && setNp(p))
+      .catch(() => {});
     const unlistenLevel = listen<number>("audio-level", (e) => {
       audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
     });
@@ -48,11 +58,12 @@ export function OverlayView() {
           thumbnailDataUrl: e.payload.thumbnailDataUrl ?? (sameTrack ? prev.thumbnailDataUrl : null),
         };
       });
-      if (e.payload.playing && e.payload.title) setLocalOverride(null);
     });
+    // Controls sends null when another player takes over.
     const unlistenLocal = listen<LocalTrackEvent | null>("local-track", (e) => {
       setLocalOverride(e.payload);
       if (e.payload) {
+        lastLookupKey.current = ""; // look the other player's song up again afterwards
         setLines(e.payload.lines);
         if (e.payload.colors) setArtColors(e.payload.colors);
         setArtEdgeColors(null);
@@ -92,8 +103,10 @@ export function OverlayView() {
     }).then((res) => {
       if (lastLookupKey.current !== key) return;
       setLines(res.lines);
-      if (res.colors?.length) setArtColors(res.colors);
-      setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
+      if (!playerArt.current) {
+        if (res.colors?.length) setArtColors(res.colors);
+        setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
+      }
       if (res.artUrl && /^https?:\/\//i.test(res.artUrl)) {
         setCleanArtUrl(res.artUrl);
       }
@@ -104,7 +117,7 @@ export function OverlayView() {
         if (lastLookupKey.current === key && url) setCleanArtUrl(url);
       });
     }
-  }, [np, localOverride]);
+  }, [np, localOverride, playerArt]);
 
   const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
     np,
@@ -155,6 +168,7 @@ export function OverlayView() {
     localOverride?.title || (np?.title ? cleanMediaMetadata(np.title, np.artist).title : "");
   const activeArtist =
     localOverride?.artist || (np?.title ? cleanMediaMetadata(np.title, np.artist).artist : "");
+  const foundGenre = useGenre(activeTitle, activeArtist, settings.fontPack === "auto" && !localOverride?.genre);
   const meta =
     settings.showChip && activeTitle
       ? `♪ ${activeTitle}${activeArtist ? ` · ${activeArtist}` : ""}`
@@ -213,6 +227,7 @@ export function OverlayView() {
             wordProgress={wordProgress}
             style={settings.lyricStyle}
             fontPack={settings.fontPack}
+            genre={localOverride?.genre ?? foundGenre}
             scale={settings.lyricSize}
             position={settings.lyricPosition}
             meta={meta}
