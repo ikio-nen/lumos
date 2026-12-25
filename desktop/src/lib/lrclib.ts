@@ -1,7 +1,7 @@
 // LRCLIB word-synced lyrics + iTunes cover fallback + Tauri native Rust HTTP + offline cache.
 // Fixes Edge/YouTube CORS preflight and messy tab-title matching with multi-strategy fallback
 // and full diagnostic traces for the Player Status Checklist.
-// MIT License — Lumos Windows (derived from VedSoni-dev/backlit)
+// MIT License — Lumos (derived from VedSoni-dev/backlit)
 import { invoke } from "@tauri-apps/api/core";
 import { load as parseYaml } from "js-yaml";
 import {

@@ -1,6 +1,6 @@
 // Word-by-word synced lyrics overlay: Sing, Thread, Poster, Monolith, Constellation, Stack, Convo.
 // Word lighting uses opacity, blur, and a spring scale — no hard gradient wipe.
-// MIT License — Lumos Windows (derived from VedSoni-dev/backlit)
+// MIT License — Lumos (derived from VedSoni-dev/backlit)
 import type { CSSProperties } from "react";
 import type { Line } from "../lib/lrc";
 import type { FontPack, LyricPosition, LyricStyle } from "../types";

@@ -1,9 +1,9 @@
 {
   "name": "lumos-windows",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Lumos Windows — Tauri 2 transparent fullscreen overlay with SMTC detection, WASAPI loopback glow pulse, and LRCLIB word-by-word lyrics. MIT licensed.",
+  "description": "Lumos — Tauri 2 transparent overlay for Windows, macOS and Linux with now-playing detection, beat-reactive glow, and LRCLIB word-by-word lyrics. MIT licensed.",
   "license": "MIT",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build --bundles nsis"
+    "tauri:build": "tauri build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.4.0",

@@ -4,15 +4,6 @@ import { useEffect, useRef } from "react";
 
 export type StageTexture = "none" | "rain" | "dust" | "grain" | "aurora" | "scanlines";
 
-export const TEXTURE_OPTIONS: { id: StageTexture; label: string; desc: string }[] = [
-  { id: "none", label: "clean", desc: "No overlay" },
-  { id: "rain", label: "rain", desc: "Falling drops" },
-  { id: "dust", label: "dust", desc: "Glowing bokeh" },
-  { id: "grain", label: "grain", desc: "Film texture" },
-  { id: "aurora", label: "aurora", desc: "Drifting pools" },
-  { id: "scanlines", label: "crt", desc: "Fine scanlines" },
-];
-
 export function StageEffects({
   texture,
   accent,

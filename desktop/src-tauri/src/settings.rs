@@ -32,6 +32,11 @@ pub struct AppSettings {
     pub sync_offset_ms: i32,
     pub monitor_index: usize,
     pub stage_bg_opacity: f64,
+    pub rotate_glow: bool,
+    pub lyric_color_mode: String,
+    pub custom_rim: bool,
+    pub rim_primary: String,
+    pub rim_secondary: String,
 }
 
 pub const SETTINGS_VERSION: u32 = 2;
@@ -65,6 +70,11 @@ impl Default for AppSettings {
             sync_offset_ms: 0,
             monitor_index: 0,
             stage_bg_opacity: 0.78,
+            rotate_glow: true,
+            lyric_color_mode: "tint".into(),
+            custom_rim: false,
+            rim_primary: "#b06cd9".into(),
+            rim_secondary: "#569ed6".into(),
         }
     }
 }

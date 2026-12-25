@@ -1,4 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
 import { CHORD_DB, chordSearchUrl, normalizeChordKey, type ParsedChordSheet } from "../lib/chords";
+import { Button } from "./ui";
 
 export function ChordDiagram({ name }: { name: string }) {
   const key = normalizeChordKey(name);
@@ -14,7 +16,7 @@ export function ChordDiagram({ name }: { name: string }) {
     return (
       <div className="chord-card unknown">
         <span className="chord-name">{name}</span>
-        <span className="chord-miss">no shape</span>
+        <span className="chord-miss">No diagram</span>
       </div>
     );
   }
@@ -26,7 +28,7 @@ export function ChordDiagram({ name }: { name: string }) {
         {baseFret === 1 ? (
           <line x1={ox} y1={oy} x2={ox + xStep * 5} y2={oy} stroke="currentColor" strokeWidth="2.4" />
         ) : (
-          <text x={2} y={oy + 9} fontSize="8" fill="rgba(244,242,238,0.6)" fontFamily="JetBrains Mono, monospace">
+          <text x={2} y={oy + 9} fontSize="8" fill="rgba(244,242,238,0.6)">
             {baseFret}
           </text>
         )}
@@ -101,7 +103,7 @@ export function ChordsStrip({
   compact?: boolean;
 }) {
   const openUrl = (url: string) => {
-    window.open(url, "_blank", "noopener,noreferrer");
+    void invoke("open_external_url", { url }).catch(() => {});
   };
 
   return (
@@ -113,36 +115,16 @@ export function ChordsStrip({
           ))}
         </div>
       ) : (
-        <div className="chord-empty">
-          No inline chords found in this song&apos;s lyrics. Songsterr &amp; Ultimate Guitar block
-          automatic fetching, so open chords directly below or drop a{" "}
-          <span className="d-mono">.cho / .chopro / .crd</span> file for offline diagrams:
-        </div>
+        <p className="chord-empty">
+          These lyrics have no chords. Look the song up below, or add a .cho, .chopro or .crd sheet in the Song section.
+        </p>
       )}
 
       {title && (
         <div className="chord-links">
-          <button
-            type="button"
-            className="d-chip"
-            onClick={() => openUrl(chordSearchUrl("ug", title, artist))}
-          >
-            ultimate guitar ↗
-          </button>
-          <button
-            type="button"
-            className="d-chip"
-            onClick={() => openUrl(chordSearchUrl("songsterr", title, artist))}
-          >
-            songsterr ↗
-          </button>
-          <button
-            type="button"
-            className="d-chip"
-            onClick={() => openUrl(chordSearchUrl("google", title, artist))}
-          >
-            google chords ↗
-          </button>
+          <Button onClick={() => openUrl(chordSearchUrl("ug", title, artist))}>Ultimate Guitar</Button>
+          <Button onClick={() => openUrl(chordSearchUrl("songsterr", title, artist))}>Songsterr</Button>
+          <Button onClick={() => openUrl(chordSearchUrl("google", title, artist))}>Google</Button>
         </div>
       )}
     </div>

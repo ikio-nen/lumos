@@ -1,60 +1,80 @@
-import { useEffect, useState, type FormEvent } from "react";
-
-type VerifyResponse = {
-  ok: true;
-  token: {
-    label: string;
-    tier: string;
-    prefix: string;
-    emailBound: boolean;
-    linkedEmail: string | null;
-    spotifyAllowed: boolean;
-    downloadCount: number;
-    maxDownloads: number | null;
-    remainingDownloads: number | null;
-    expiresAt: number | null;
-  };
-  buildConfig: {
-    name?: string;
-    colors?: string[];
-    glowSize?: number;
-    lyricStyle?: string;
-    notes?: string;
-  };
-  release: {
-    version: string;
-    filename: string;
-    sha256: string;
-    sizeBytes: number | null;
-    releaseNotes: string;
-  };
-  downloadUrl: string;
-  expiresAt: number;
-};
+import { useEffect, useState } from "react";
+import {
+  defaultDownload,
+  DOWNLOADS,
+  isDesktop,
+  latestUrl,
+  OS_NAMES,
+  RELEASES_URL,
+  visitorOs,
+  type DesktopOs,
+  type VisitorOs,
+} from "../lib/platform";
 
 type PublicConfig = {
   latestVersion: string;
-  installerFilename: string;
-  installerSha256: string;
-  installerSizeBytes: number | null;
   releaseNotes: string;
   maintenanceMode: boolean;
+  downloads: { name: string; size: number; sha256: string; url: string }[];
 };
 
-function fmtBytes(bytes: number | null): string {
-  if (!bytes || bytes <= 0) return "—";
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+const fmtBytes = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+function FirstLaunch({ os }: { os: DesktopOs }) {
+  if (os === "windows") {
+    return (
+      <div className="card">
+        <h3>First launch on Windows</h3>
+        <p>
+          SmartScreen may say it doesn&rsquo;t recognise the app. Click <strong>More info</strong>, then{" "}
+          <strong>Run anyway</strong>. To remove Lumos, use Settings → Apps.
+        </p>
+      </div>
+    );
+  }
+  if (os === "macos") {
+    return (
+      <div className="card">
+        <h3>First launch on macOS</h3>
+        <p>Lumos isn&rsquo;t notarized by Apple, so macOS blocks it once. To allow it:</p>
+        <ol className="step-list">
+          <li>Drag Lumos into Applications, open it, and close the warning.</li>
+          <li>
+            In System Settings → Privacy &amp; Security, scroll down and click <strong>Open Anyway</strong>.
+          </li>
+          <li>Allow system audio when asked. It only drives the glow, and lyrics work without it.</li>
+        </ol>
+        <p style={{ marginTop: 10 }}>macOS may ask for audio again after you update.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="card">
+      <h3>Install on Linux</h3>
+      <pre className="code">{`# Ubuntu, Debian, Mint
+sudo apt install ./Lumos-Linux.deb
+
+# Fedora
+sudo dnf install ./Lumos-Linux.rpm
+
+# AppImage
+chmod +x Lumos-Linux.AppImage && ./Lumos-Linux.AppImage
+
+# .tar.gz, for your user only (needs WebKitGTK 4.1)
+tar -xzf Lumos-Linux.tar.gz -C ~/.local --strip-components=1`}</pre>
+      <p style={{ marginTop: 10 }}>
+        On Wayland, Lumos runs through XWayland, and hotkeys may only work while an X11 app is focused. The
+        Controls window always works. GNOME needs the AppIndicator extension to show the tray icon.
+      </p>
+    </div>
+  );
 }
 
-export function DownloadPage({ onPalette }: { onPalette: (colors: string[]) => void }) {
-  const [email, setEmail] = useState(() => new URLSearchParams(window.location.search).get("email") ?? "");
-  const [token, setToken] = useState(() => new URLSearchParams(window.location.search).get("token") ?? "");
+export function DownloadPage() {
   const [cfg, setCfg] = useState<PublicConfig | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [verified, setVerified] = useState<VerifyResponse | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const picked = new URLSearchParams(window.location.search).get("os") as VisitorOs | null;
+  const os = picked && isDesktop(picked) ? picked : visitorOs();
+  const [helpOs, setHelpOs] = useState<DesktopOs>(isDesktop(os) ? os : "windows");
 
   useEffect(() => {
     fetch("/api/config")
@@ -62,183 +82,112 @@ export function DownloadPage({ onPalette }: { onPalette: (colors: string[]) => v
       .then((d) => {
         if (d.ok) setCfg(d as PublicConfig);
       })
-      .catch(() => {});
+      .catch(() => {}); // The links below work without it.
   }, []);
 
-  useEffect(() => {
-    if (!verified) return;
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [verified]);
-
-  async function verify(tokenValue: string, emailValue: string) {
-    setError(null);
-    setVerified(null);
-    setLoading(true);
-    try {
-      const res = await fetch("/api/token/verify", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token: tokenValue.trim(), email: emailValue.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setError(data.error || "Could not verify token.");
-        return;
-      }
-      const ok = data as VerifyResponse;
-      setVerified(ok);
-      if (ok.buildConfig.colors?.length) onPalette(ok.buildConfig.colors);
-    } catch {
-      setError("Could not reach the verification API. Make sure the Worker is running.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!token.trim()) return;
-    void verify(token, email);
-  }
-
-  const secondsLeft = verified ? Math.max(0, Math.floor((verified.expiresAt - now) / 1000)) : 0;
+  const file = (name: string) => cfg?.downloads?.find((d) => d.name === name);
+  const href = (name: string) => file(name)?.url ?? latestUrl(name);
+  const main = isDesktop(os) ? defaultDownload(os) : null;
+  const mainFile = main && file(main.name);
+  const paused = cfg?.maintenanceMode ?? false;
+  const unpublished = cfg !== null && !cfg.downloads?.length;
 
   return (
     <div>
-      <h1 className="section-title">download windows.</h1>
-      <p className="section-sub">
-        Enter the email address and access token issued to you. This unlocks a temporary signed R2
-        installer link and (if enabled on your token) Spotify linking in <span className="mono">/listen</span>.
-      </p>
+      <h1 className="section-title">Download</h1>
+      <p className="section-sub">Free and open source, for Windows, macOS and Linux.</p>
 
-      {cfg?.maintenanceMode && (
+      {(paused || unpublished) && (
         <div className="notice err" style={{ marginBottom: 18 }}>
-          Downloads are temporarily paused for maintenance.
-        </div>
-      )}
-
-      <div className="card" style={{ marginBottom: 18 }}>
-        <form onSubmit={onSubmit}>
-          <div className="grid-2">
-            <div className="field">
-              <label>Your Email</label>
-              <input
-                type="email"
-                className="input"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                autoComplete="email"
-              />
-            </div>
-            <div className="field">
-              <label>Access Token</label>
-              <input
-                className="input mono"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                placeholder="lms_..."
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
-          </div>
-          <button type="submit" className="btn btn-primary" disabled={loading || !token.trim()}>
-            {loading ? "verifying..." : "verify & unlock"}
-          </button>
-        </form>
-        {error && (
-          <div className="notice err" style={{ marginTop: 14 }}>
-            {error}
-          </div>
-        )}
-      </div>
-
-      {verified && (
-        <div className="card" style={{ marginBottom: 18 }}>
-          <div className="row" style={{ marginBottom: 12 }}>
-            <h2 style={{ margin: 0 }}>{verified.buildConfig.name || verified.token.label}</h2>
-            <span className="badge ok">{verified.token.tier}</span>
-            {verified.token.spotifyAllowed && <span className="badge ok">spotify unlocked</span>}
-            <span className="badge">v{verified.release.version}</span>
-            <span className="spacer" />
-            <span className="mono" style={{ color: secondsLeft > 0 ? "var(--ok)" : "var(--err)" }}>
-              {secondsLeft > 0 ? `link valid ${secondsLeft}s` : "link expired"}
-            </span>
-          </div>
-
-          <p style={{ marginBottom: 16 }}>{verified.release.releaseNotes}</p>
-
-          {verified.buildConfig.colors?.length ? (
-            <div className="row" style={{ marginBottom: 14 }}>
-              <span className="mono" style={{ color: "var(--dim)" }}>
-                build palette
-              </span>
-              <div className="swatches">
-                {verified.buildConfig.colors.map((c) => (
-                  <span key={c} className="swatch" style={{ background: c }} title={c} />
-                ))}
-              </div>
-              {verified.buildConfig.lyricStyle && (
-                <span className="badge">lyrics: {verified.buildConfig.lyricStyle}</span>
-              )}
-              {verified.buildConfig.glowSize && (
-                <span className="badge">glow: {verified.buildConfig.glowSize}px</span>
-              )}
-            </div>
-          ) : null}
-
-          <div className="row" style={{ marginBottom: 16 }}>
-            <a
-              className="btn btn-primary"
-              href={verified.downloadUrl}
-              aria-disabled={secondsLeft <= 0}
-              onClick={(e) => {
-                if (secondsLeft <= 0) {
-                  e.preventDefault();
-                  void verify(token, email);
-                }
-              }}
-            >
-              {secondsLeft > 0 ? `download ${verified.release.filename}` : "refresh expired link"}
-            </a>
-            <span className="mono" style={{ color: "var(--muted)" }}>
-              {fmtBytes(verified.release.sizeBytes)}
-            </span>
-            <span className="mono" style={{ color: "var(--dim)" }}>
-              downloads: {verified.token.downloadCount}
-              {verified.token.maxDownloads !== null ? ` / ${verified.token.maxDownloads}` : " (unlimited)"}
-            </span>
-          </div>
-
-          {verified.release.sha256 && (
-            <div className="notice mono" style={{ wordBreak: "break-all" }}>
-              SHA-256: {verified.release.sha256}
-            </div>
+          {paused ? (
+            "Downloads are paused for maintenance. Please try again later."
+          ) : (
+            <>
+              No download is available here right now. Check the{" "}
+              <a href={RELEASES_URL} style={{ textDecoration: "underline" }}>
+                releases page on GitHub
+              </a>
+              .
+            </>
           )}
         </div>
       )}
 
-      <div className="grid-2">
-        <div className="card">
-          <h3>Current build</h3>
-          <p className="mono" style={{ marginBottom: 6 }}>
-            {cfg ? `v${cfg.latestVersion} · ${cfg.installerFilename}` : "NSIS installer"}
-          </p>
-          <p>
-            Requires Windows 10/11 (x64) with Microsoft Edge WebView2 Runtime. Clean install and
-            uninstall via Settings → Apps.
-          </p>
-        </div>
-        <div className="card">
-          <h3>SmartScreen note</h3>
-          <p>
-            Unsigned beta builds may trigger Windows SmartScreen (&ldquo;More info → Run
-            anyway&rdquo;). Always compare the SHA-256 checksum above before installing.
-          </p>
-        </div>
+      {!paused && !unpublished && (
+        <>
+          <div className="card" style={{ marginBottom: 18 }}>
+            {main ? (
+              <>
+                <div className="row">
+                  <a className="btn btn-primary" href={href(main.name)}>
+                    Download for {OS_NAMES[main.os]}
+                  </a>
+                  <span className="mono dl-meta">
+                    {[cfg && `v${cfg.latestVersion}`, main.ext, mainFile && fmtBytes(mainFile.size)]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                </div>
+                <p style={{ marginTop: 12 }}>
+                  {main.os === "linux"
+                    ? "This is the .deb, for Ubuntu and Debian based distros. Pick another format below if yours differs."
+                    : `For ${main.fits}.`}
+                </p>
+              </>
+            ) : os === "mobile" ? (
+              <>
+                <h3>Open this page on your computer</h3>
+                <p>Lumos is a desktop app. Every file is listed below if you want to send one across.</p>
+              </>
+            ) : (
+              <>
+                <h3>Pick your system below</h3>
+                <p>We couldn&rsquo;t tell which one you&rsquo;re on.</p>
+              </>
+            )}
+            {cfg?.releaseNotes && <p style={{ marginTop: 12 }}>{cfg.releaseNotes}</p>}
+          </div>
+
+          <div className="card" style={{ marginBottom: 18 }}>
+            <h3>All downloads</h3>
+            <ul className="dl-list">
+              {DOWNLOADS.map((d) => {
+                const f = file(d.name);
+                return (
+                  <li key={d.name}>
+                    <div className="dl-what">
+                      <strong>
+                        {OS_NAMES[d.os]} <span className="mono">{d.ext}</span>
+                      </strong>
+                      <span>{d.fits}</span>
+                      {f && <span className="mono dl-sha">SHA-256 {f.sha256}</span>}
+                    </div>
+                    <span className="mono dl-meta">{f && fmtBytes(f.size)}</span>
+                    <a className="btn btn-sm" href={href(d.name)} aria-label={`Download ${d.name}`}>
+                      Download
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </>
+      )}
+
+      <div className="row" role="group" aria-label="Installation help" style={{ marginBottom: 12 }}>
+        {(Object.keys(OS_NAMES) as DesktopOs[]).map((o) => (
+          <button
+            key={o}
+            type="button"
+            className={`mood-chip${helpOs === o ? " active" : ""}`}
+            aria-pressed={helpOs === o}
+            onClick={() => setHelpOs(o)}
+          >
+            {OS_NAMES[o]}
+          </button>
+        ))}
       </div>
+      <FirstLaunch os={helpOs} />
     </div>
   );
 }

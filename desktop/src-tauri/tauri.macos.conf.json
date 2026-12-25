@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "dev.lumos.desktop",
+  "mainBinaryName": "lumos",
+  "build": {
+    "beforeDevCommand": "bash scripts/build-mediaremote.sh && npm run dev",
+    "beforeBuildCommand": "bash scripts/build-mediaremote.sh && npm run build"
+  },
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "icon": ["icons/icon.icns"],
+    "category": "Music",
+    "licenseFile": null,
+    "resources": {
+      "vendor/mediaremote-adapter.pl": "mediaremote-adapter.pl",
+      "vendor/MediaRemoteAdapter-LICENSE.txt": "MediaRemoteAdapter-LICENSE.txt"
+    },
+    "macOS": {
+      "minimumSystemVersion": "14.6",
+      "signingIdentity": "-",
+      "frameworks": ["./vendor/MediaRemoteAdapter.framework"]
+    }
+  }
+}

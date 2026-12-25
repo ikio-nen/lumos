@@ -10,6 +10,7 @@ import {
   tokenPrefix,
   verifyDownloadPayload,
 } from "./crypto";
+import { latestRelease, WINDOWS_INSTALLER, type Release } from "./release";
 import {
   ACCESS_COOKIE,
   handleSpotifyAlbums,
@@ -103,6 +104,20 @@ async function getAppConfig(env: Env): Promise<AppConfig> {
   } catch {
     return DEFAULT_APP_CONFIG;
   }
+}
+
+/** The published release wins over the stored config for everything it describes. */
+function withRelease(cfg: AppConfig, release: Release | null): AppConfig {
+  const installer = release?.files.find((f) => f.name === WINDOWS_INSTALLER);
+  if (!release || !installer) return cfg;
+  return {
+    ...cfg,
+    latestVersion: release.version,
+    installerFilename: installer.name,
+    installerSha256: installer.sha256,
+    installerSizeBytes: installer.size,
+    releaseNotes: release.notes,
+  };
 }
 
 function parseBuildConfig(raw: string | null | undefined): BuildConfig {
@@ -237,7 +252,8 @@ function serializeToken(row: TokenRow) {
 // ---------- Route handlers ----------
 
 async function handlePublicConfig(env: Env): Promise<Response> {
-  const cfg = await getAppConfig(env);
+  const [stored, release] = await Promise.all([getAppConfig(env), latestRelease()]);
+  const cfg = withRelease(stored, release);
   return json({
     ok: true,
     latestVersion: cfg.latestVersion,
@@ -246,6 +262,7 @@ async function handlePublicConfig(env: Env): Promise<Response> {
     installerSizeBytes: cfg.installerSizeBytes,
     releaseNotes: cfg.releaseNotes,
     maintenanceMode: cfg.maintenanceMode,
+    downloads: release?.files ?? [],
     lrclibBase: env.LRCLIB_BASE || "https://lrclib.net",
   });
 }
@@ -263,7 +280,7 @@ async function handleVerifyToken(req: Request, env: Env): Promise<Response> {
     return err("Enter a valid access token.", 400, "invalid_input");
   }
 
-  const cfg = await getAppConfig(env);
+  const cfg = withRelease(await getAppConfig(env), await latestRelease());
   if (cfg.maintenanceMode) {
     return err("Downloads are temporarily paused for maintenance.", 503, "maintenance");
   }
@@ -421,7 +438,8 @@ async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<R
     return err("Missing download signature.", 400, "bad_request");
   }
 
-  const cfg = await getAppConfig(env);
+  const release = await latestRelease();
+  const cfg = withRelease(await getAppConfig(env), release);
   const row = await env.DB.prepare("SELECT * FROM tokens WHERE id = ? LIMIT 1")
     .bind(tokenId)
     .first<TokenRow>();
@@ -458,10 +476,21 @@ async function handleSignedDownload(req: Request, env: Env, url: URL): Promise<R
   let streamBody: ReadableStream | null = null;
   let sizeBytes: number | null = null;
 
-  // Option A (primary, no R2 / no billing): serve gated Workers Static Asset from /_private/.
+  // The published Windows installer, unless this token has its own custom build.
+  // Lumos 0.2.0 updates itself through this route, so it must keep working.
+  const installer = release?.files.find((f) => f.name === WINDOWS_INSTALLER);
+  if (installer && !buildConfig.releaseKey) {
+    const upstream = await fetch(installer.url, { headers: { "user-agent": "lumos-worker" } });
+    if (upstream.ok && upstream.body) {
+      streamBody = upstream.body;
+      sizeBytes = installer.size;
+    }
+  }
+
+  // Without a release: serve the gated Workers Static Asset from /_private/.
   // Direct HTTP requests to /_private/* are blocked with 404 in fetch().
   const cleanKey = r2Key.replace(/^\/+/, "");
-  if (!cleanKey.includes("..")) {
+  if (!streamBody && !cleanKey.includes("..")) {
     const assetUrl = new URL(`/_private/${cleanKey}`, req.url);
     const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString()));
     // SPA not_found_handling answers a missing file with index.html (200), so HTML means "not bundled".

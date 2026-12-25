@@ -1,0 +1,169 @@
+// The transparent window that floats over everything: edge glow plus synced lyrics.
+import { useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
+import { Glow } from "../components/Glow";
+import { Lyrics } from "../components/Lyrics";
+import { glowFor, lyricColorClass, lyricColorVars } from "../lib/colors";
+import type { Line } from "../lib/lrc";
+import { fetchCoverFromItunes, lookupLyricsAndArt } from "../lib/lrclib";
+import { useSyncedPlayback, type LocalTrackEvent } from "../lib/playback";
+import { cleanMediaMetadata, isBrowserPlayer } from "../lib/titleClean";
+import { useSettings } from "../lib/useSettings";
+import type { NowPlayingPayload } from "../types";
+
+export function OverlayView() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { view: settings } = useSettings();
+  const [np, setNp] = useState<NowPlayingPayload | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [artColors, setArtColors] = useState<string[] | null>(null);
+  const [artEdgeColors, setArtEdgeColors] = useState<string[] | null>(null);
+  const [cleanArtUrl, setCleanArtUrl] = useState<string | null>(null);
+  const [localOverride, setLocalOverride] = useState<LocalTrackEvent | null>(null);
+  const audioLevelRef = useRef(0.0);
+  const lastLookupKey = useRef("");
+
+  useEffect(() => {
+    const unlistenLevel = listen<number>("audio-level", (e) => {
+      audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
+    });
+    const unlistenNp = listen<NowPlayingPayload>("now-playing", (e) => {
+      setNp((prev) => {
+        const sameTrack =
+          prev &&
+          prev.title === e.payload.title &&
+          prev.artist === e.payload.artist &&
+          prev.sourceApp === e.payload.sourceApp;
+        return {
+          ...e.payload,
+          thumbnailDataUrl: e.payload.thumbnailDataUrl ?? (sameTrack ? prev.thumbnailDataUrl : null),
+        };
+      });
+      if (e.payload.playing && e.payload.title) setLocalOverride(null);
+    });
+    const unlistenLocal = listen<LocalTrackEvent | null>("local-track", (e) => {
+      setLocalOverride(e.payload);
+      if (e.payload) {
+        setLines(e.payload.lines);
+        if (e.payload.colors) setArtColors(e.payload.colors);
+        setArtEdgeColors(null);
+      }
+    });
+    const unlistenManual = listen<{ lines: Line[]; colors?: string[] | null }>(
+      "manual-lyrics-override",
+      (e) => {
+        setLines(e.payload.lines);
+        if (e.payload.colors?.length) setArtColors(e.payload.colors);
+      },
+    );
+
+    return () => {
+      void unlistenLevel.then((f) => f());
+      void unlistenNp.then((f) => f());
+      void unlistenLocal.then((f) => f());
+      void unlistenManual.then((f) => f());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!np || !np.title || localOverride) return;
+    const cleaned = cleanMediaMetadata(np.title, np.artist);
+    const key = `${cleaned.artist}|${cleaned.title}`.toLowerCase();
+    if (key === lastLookupKey.current) return;
+    lastLookupKey.current = key;
+    setLines([]);
+    setCleanArtUrl(null);
+    void lookupLyricsAndArt({
+      title: cleaned.title,
+      artist: cleaned.artist,
+      duration: np.duration,
+      embeddedArt: np.thumbnailDataUrl,
+      isBrowser: isBrowserPlayer(np.sourceApp),
+    }).then((res) => {
+      if (lastLookupKey.current !== key) return;
+      setLines(res.lines);
+      if (res.colors?.length) setArtColors(res.colors);
+      setArtEdgeColors(res.edgeColors?.length === 4 ? res.edgeColors : null);
+      if (res.artUrl && /^https?:\/\//i.test(res.artUrl)) {
+        setCleanArtUrl(res.artUrl);
+      }
+    });
+    // On Windows, Spotify's thumbnail bakes a large logo bar under the cover; fetch clean 500x500 art.
+    if (/spotify/i.test(np.sourceApp ?? "")) {
+      void fetchCoverFromItunes(cleaned.title, cleaned.artist).then((url) => {
+        if (lastLookupKey.current === key && url) setCleanArtUrl(url);
+      });
+    }
+  }, [np, localOverride]);
+
+  const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
+    np,
+    localOverride,
+    lines,
+    settings,
+    audioLevelRef,
+    rootRef,
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") void invoke("set_overlay_visible", { visible: false });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const { glowColors, edgeColors } = glowFor(settings, artColors, artEdgeColors);
+
+  const activeTitle =
+    localOverride?.title || (np?.title ? cleanMediaMetadata(np.title, np.artist).title : "");
+  const activeArtist =
+    localOverride?.artist || (np?.title ? cleanMediaMetadata(np.title, np.artist).artist : "");
+  const meta =
+    settings.showChip && activeTitle
+      ? `♪ ${activeTitle}${activeArtist ? ` · ${activeArtist}` : ""}`
+      : undefined;
+
+
+  return (
+    <div
+      ref={rootRef}
+      className={`overlay-root ${lyricColorClass(settings)}`}
+      style={lyricColorVars(settings, glowColors, idx)}
+    >
+      {!settings.clickThrough && (
+        <div className="interactive-hint">
+          Click-through is off. Press Ctrl+Shift+L to click through, or Esc to hide.
+        </div>
+      )}
+      <Glow
+        colors={glowColors}
+        edgeColors={edgeColors}
+        size={settings.glowSize}
+        power={settings.glowPower}
+        opacity={settings.opacity}
+        restOpacity={restOpacity}
+        lowGpu={settings.gameModeLowGpu}
+        reduceMotion={settings.reduceMotion}
+        rotate={settings.rotateGlow}
+      />
+      <div className="overlay-stage">
+        {lines.length > 0 && (
+          <Lyrics
+            lines={lines}
+            index={idx}
+            sung={sung}
+            wordProgress={wordProgress}
+            style={settings.lyricStyle}
+            fontPack={settings.fontPack}
+            scale={settings.lyricSize}
+            position={settings.lyricPosition}
+            meta={meta}
+            accent={settings.matchCoverColors ? glowColors[0] : settings.lyricColorHighlight}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

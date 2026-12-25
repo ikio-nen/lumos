@@ -1,4 +1,4 @@
-# Lumos Windows — Cloudflare Workers + Static Assets + D1 + R2 + KV
+# Lumos — Cloudflare Workers + Static Assets + D1 + R2 + KV
 # HOLD DEPLOY UNTIL IKIO APPROVES.
 #
 # Secrets (never commit — set via `wrangler secret put <NAME>` or `.dev.vars` locally):

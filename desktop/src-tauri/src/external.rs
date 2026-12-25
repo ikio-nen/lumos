@@ -1,4 +1,4 @@
-// Guards for the two places where Lumos hands something to Windows: opening links and running updates.
+// Guards for the two places where Lumos hands something to the system: opening links and running updates.
 
 use base64::Engine;
 use minisign_verify::{PublicKey, Signature};
@@ -70,7 +70,13 @@ pub fn shell_open(target: &str) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn shell_open(_target: &str) -> Result<(), String> {
+pub fn shell_open(target: &str) -> Result<(), String> {
+    let program = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
+    let mut child = crate::host::command(program)
+        .arg(target)
+        .spawn()
+        .map_err(|e| format!("Could not open it: {e}"))?;
+    std::thread::spawn(move || child.wait());
     Ok(())
 }
 

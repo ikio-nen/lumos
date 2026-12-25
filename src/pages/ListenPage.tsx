@@ -117,7 +117,7 @@ export function ListenPage({
   linesRef.current = lines;
   const [curIdx, setCurIdx] = useState(-1);
   const [sung, setSung] = useState(0);
-  const [statusNote, setStatusNote] = useState("Drop a local file or unlock Spotify below.");
+  const [statusNote, setStatusNote] = useState("Choose a file or connect Spotify to start.");
   const [recents, setRecents] = useState<RecentLocal[]>(() => readRecents());
   const [manualQuery, setManualQuery] = useState("");
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -368,7 +368,7 @@ export function ListenPage({
     if (!media) {
       if (lrcFile) {
         setLines(withWords(parseLrc(await lrcFile.text())));
-        setStatusNote(`Loaded local lyrics: ${lrcFile.name}`);
+        setStatusNote(`Using lyrics from ${lrcFile.name}`);
       }
       return;
     }
@@ -386,19 +386,19 @@ export function ListenPage({
 
     if (lrcFile) {
       setLines(withWords(parseLrc(await lrcFile.text())));
-      setStatusNote(`Local media + ${lrcFile.name} (no upload)`);
+      setStatusNote(`Using lyrics from ${lrcFile.name}`);
     } else {
-      setStatusNote("Local file playing (no upload) — fetching LRCLIB lyrics...");
+      setStatusNote("Finding lyrics");
       const lyr = await fetchLyrics(guess.title, guess.artist, 200);
       setLines(lyr);
-      setStatusNote(lyr.length ? "Local file + LRCLIB lyrics (no upload)" : "Local file playing (no synced lyrics found)");
+      setStatusNote(lyr.length ? "Synced lyrics from LRCLIB" : "No synced lyrics found for this song.");
     }
   }
 
   async function handleManualLookup() {
     const q = manualQuery.trim();
     if (!q) return;
-    setStatusNote("Searching LRCLIB...");
+    setStatusNote("Finding lyrics");
     const cleaned = q.replace(/https?:\/\/open\.spotify\.com\/track\/([a-zA-Z0-9]+).*/, "$1");
     const lyr = await fetchLyrics(cleaned, "", 200);
     setTitle(q);
@@ -406,7 +406,7 @@ export function ListenPage({
     setLines(lyr);
     setCurIdx(0);
     setSung(Infinity);
-    setStatusNote(lyr.length ? `Loaded ${lyr.length} lines from LRCLIB` : "No synced lyrics found for that query.");
+    setStatusNote(lyr.length ? "Synced lyrics from LRCLIB" : "No synced lyrics found. Check the spelling.");
   }
 
   const onDrop = (e: DragEvent) => {
@@ -421,16 +421,15 @@ export function ListenPage({
 
   return (
     <div>
-      <h1 className="section-title">listen &amp; preview.</h1>
+      <h1 className="section-title">Listen</h1>
       <p className="section-sub">
-        Play local files (MP3, M4A, FLAC, WAV, OGG, MP4 + <span className="mono">.lrc</span>) free
-        in your browser with zero uploads. Connect Spotify below to access currently playing,
-        recently played, liked songs, albums, and playlists.
+        Play your own files with synced lyrics, right in the browser. Or connect Spotify to follow what
+        you&rsquo;re playing.
       </p>
 
       <div className="grid-2" style={{ marginBottom: 16 }}>
         <div className="card">
-          <h3>Local media (free · no upload)</h3>
+          <h3>Play your own file</h3>
           <label
             className={`dropzone${dragging ? " hot" : ""}`}
             style={{ display: "block", marginTop: 12 }}
@@ -452,9 +451,9 @@ export function ListenPage({
                 if (files.length) void handleFiles(files);
               }}
             />
-            <strong>Drop audio / MP4 + optional .lrc</strong>
+            <strong>Choose or drop a song</strong>
             <div style={{ color: "var(--dim)", fontSize: 12.5, marginTop: 6 }}>
-              Stays strictly on your device. Recent list saved locally.
+              MP3, M4A, FLAC, WAV, OGG or MP4, with an .lrc file if you have one. Nothing is uploaded.
             </div>
           </label>
           <audio
@@ -473,11 +472,11 @@ export function ListenPage({
           {recents.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <div className="mono" style={{ color: "var(--dim)", marginBottom: 6 }}>
-                recent local files (this browser only)
+                Recently played in this browser
               </div>
               {recents.slice(0, 4).map((r) => (
                 <div key={r.name} style={{ fontSize: 12.5, color: "var(--muted)", padding: "2px 0" }}>
-                  {r.artist ? `${r.artist} — ${r.title}` : r.title}
+                  {r.artist ? `${r.title} by ${r.artist}` : r.title}
                 </div>
               ))}
             </div>
@@ -487,18 +486,16 @@ export function ListenPage({
         <div className="card">
           <div className="row" style={{ marginBottom: 6 }}>
             <h3 style={{ margin: 0 }}>Connect to Spotify</h3>
-            <span className="badge">invite only · max 5</span>
+            <span className="badge">Invite only</span>
           </div>
           <div className="notice" style={{ fontSize: 12.5, marginBottom: 12 }}>
-            <strong>Permissions requested on connect:</strong>
+            <strong>Lumos asks Spotify for:</strong>
             <ul style={{ margin: "6px 0 0 18px", padding: 0, lineHeight: 1.55 }}>
-              <li>Currently playing song &amp; progress</li>
-              <li>Recently played tracks</li>
-              <li>Liked songs &amp; saved albums</li>
-              <li>Playlists (read-only)</li>
+              <li>The song you&rsquo;re playing and its progress</li>
+              <li>Your recently played songs</li>
             </ul>
             <div style={{ marginTop: 6, color: "var(--dim)" }}>
-              Refresh token is AES-256-GCM encrypted in D1. Every toggle defaults OFF; unlink deletes all tokens immediately.
+              Both start switched off. Your Spotify token is stored encrypted, and disconnecting deletes it at once.
             </div>
           </div>
 
@@ -511,8 +508,9 @@ export function ListenPage({
           {!sp?.accessGranted ? (
             <form onSubmit={unlockSpotify} style={{ marginBottom: 12 }}>
               <div className="field">
-                <label>Invited Email</label>
+                <label htmlFor="gate-email">Invited email</label>
                 <input
+                  id="gate-email"
                   type="email"
                   required
                   className="input"
@@ -522,8 +520,9 @@ export function ListenPage({
                 />
               </div>
               <div className="field">
-                <label>Access Token</label>
+                <label htmlFor="gate-token">Access token</label>
                 <input
+                  id="gate-token"
                   required
                   className="input mono"
                   value={gateToken}
@@ -533,16 +532,16 @@ export function ListenPage({
                 />
               </div>
               <button type="submit" className="btn btn-primary" disabled={gateBusy}>
-                {gateBusy ? "verifying..." : "unlock connect to spotify"}
+                {gateBusy ? "Checking" : "Continue"}
               </button>
             </form>
           ) : !sp.connected ? (
             <div style={{ marginBottom: 12 }}>
               <div className="row" style={{ marginBottom: 10 }}>
-                <span className="badge ok">unlocked{sp.accessEmail ? ` · ${sp.accessEmail}` : ""}</span>
+                <span className="badge ok">{sp.accessEmail ? `Invited as ${sp.accessEmail}` : "Invited"}</span>
                 <span className="spacer" />
                 <button className="btn btn-sm" onClick={() => void lockSession()}>
-                  lock
+                  Sign out
                 </button>
               </div>
               <div className="row">
@@ -560,20 +559,20 @@ export function ListenPage({
                 >
                   Connect to Spotify
                 </a>
-                {!sp.configured && <span className="badge warn">env not set</span>}
+                {!sp.configured && <span className="badge warn">Not set up on this server</span>}
               </div>
             </div>
           ) : (
             <div style={{ marginBottom: 12 }}>
               <div className="row" style={{ marginBottom: 8 }}>
-                <span className="badge ok">connected</span>
+                <span className="badge ok">Connected</span>
                 <span className="spacer" />
                 <button className="btn btn-sm btn-danger" onClick={() => void unlinkSpotify()}>
-                  unlink &amp; delete tokens
+                  Disconnect
                 </button>
               </div>
               <div className="toggle">
-                <span>Currently playing sync</span>
+                <span>Follow the current song</span>
                 <input
                   type="checkbox"
                   checked={Boolean(sp.syncEnabled)}
@@ -581,7 +580,7 @@ export function ListenPage({
                 />
               </div>
               <div className="toggle">
-                <span>Recently played list</span>
+                <span>Show recently played songs</span>
                 <input
                   type="checkbox"
                   checked={Boolean(sp.recentlyPlayedEnabled)}
@@ -600,8 +599,7 @@ export function ListenPage({
               )}
               {spTrack && (
                 <div className="notice" style={{ marginTop: 10 }}>
-                  {spTrack.last ? "Last played" : spTrack.playing ? "Playing" : "Paused"}: <strong>{spTrack.title}</strong> —{" "}
-                  {spTrack.artist}
+                  {spTrack.last ? "Last played" : spTrack.playing ? "Playing" : "Paused"}: <strong>{spTrack.title}</strong> by {spTrack.artist}
                 </div>
               )}
 
@@ -618,7 +616,7 @@ export function ListenPage({
                           void loadLibrary(t);
                         }}
                       >
-                        {t}
+                        {t[0].toUpperCase() + t.slice(1)}
                       </button>
                     ))}
                   </div>
@@ -626,25 +624,25 @@ export function ListenPage({
                     {libTab === "recent" &&
                       spRecent.map((x) => (
                         <div key={`${x.id}-${x.playedAt}`} style={{ padding: "3px 0" }}>
-                          {x.artist} — {x.title}
+                          {x.title} by {x.artist}
                         </div>
                       ))}
                     {libTab === "liked" &&
                       spLiked.map((x) => (
                         <div key={x.id} style={{ padding: "3px 0" }}>
-                          {x.artist} — {x.title}
+                          {x.title} by {x.artist}
                         </div>
                       ))}
                     {libTab === "albums" &&
                       spAlbums.map((a) => (
                         <div key={a.id} style={{ padding: "3px 0" }}>
-                          {a.name} — {a.artist} ({a.totalTracks} tracks)
+                          {a.name} by {a.artist} ({a.totalTracks} songs)
                         </div>
                       ))}
                     {libTab === "playlists" &&
                       spPlaylists.map((p) => (
                         <div key={p.id} style={{ padding: "3px 0" }}>
-                          {p.name} ({p.totalTracks} tracks)
+                          {p.name} ({p.totalTracks} songs)
                         </div>
                       ))}
                   </div>
@@ -659,10 +657,11 @@ export function ListenPage({
               style={{ flex: 1 }}
               value={manualQuery}
               onChange={(e) => setManualQuery(e.target.value)}
-              placeholder="Manual fallback: Artist - Title or link"
+              placeholder="Artist - Song"
+              aria-label="Find lyrics by artist and song"
             />
             <button className="btn btn-sm" onClick={() => void handleManualLookup()}>
-              lyrics
+              Find lyrics
             </button>
           </div>
         </div>
@@ -671,7 +670,7 @@ export function ListenPage({
       <div className="lyric-stage">
         <div className="mono" style={{ color: "var(--dim)" }}>
           {title}
-          {artist ? ` · ${artist}` : ""} — {statusNote}
+          {artist ? ` by ${artist}` : ""}. {statusNote}
         </div>
         <div className="lyric-cur">
           {curLine ? (
@@ -695,7 +694,7 @@ export function ListenPage({
         <div className="row">
           <label className="row" style={{ cursor: "pointer", fontSize: 13.5 }}>
             <input type="checkbox" checked={lowGpu} onChange={(e) => onLowGpuChange(e.target.checked)} />
-            Game mode (low GPU glow)
+            Use less graphics power
           </label>
           <label className="row" style={{ cursor: "pointer", fontSize: 13.5 }}>
             <input

@@ -120,8 +120,11 @@ export function friendlyPlayerName(sourceId: string | null | undefined): string 
   const s = (sourceId ?? "").toLowerCase();
   if (!s) return "No player";
   if (s.includes("spotify")) return "Spotify";
+  if (s.includes("chromium")) return "Chromium";
   if (s.includes("chrome")) return "Chrome";
-  if (s.includes("msedge") || s.includes("edge")) return "Edge";
+  if (s.includes("safari")) return "Safari";
+  if (s.includes("thebrowser")) return "Arc";
+  if (s.includes("edge") || s.includes("edgmac")) return "Edge";
   if (s.includes("firefox")) return "Firefox";
   if (s.includes("brave")) return "Brave";
   if (s.includes("opera")) return "Opera";
@@ -133,5 +136,5 @@ export function friendlyPlayerName(sourceId: string | null | undefined): string 
 
 export function isBrowserPlayer(sourceId: string | null | undefined): boolean {
   const s = (sourceId ?? "").toLowerCase();
-  return /msedge|edge|chrome|firefox|brave|opera/.test(s);
+  return /edge|edgmac|chrom|firefox|brave|opera|safari|thebrowser|vivaldi/.test(s);
 }

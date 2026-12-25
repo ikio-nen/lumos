@@ -16,6 +16,7 @@ public/_private/
 desktop/node_modules
 desktop/dist
 desktop/src-tauri/target
+desktop/src-tauri/vendor
 desktop/src-tauri/gen/schemas
 
 # graphify knowledge graph

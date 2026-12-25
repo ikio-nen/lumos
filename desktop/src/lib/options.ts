@@ -1,0 +1,114 @@
+// Every choice the Controls window and full-screen lyrics offer.
+import { useCallback, useState } from "react";
+import type { StageTexture } from "../components/StageEffects";
+import type { AppSettings, FontPack, LyricColorMode, LyricStyle } from "../types";
+import { PRESETS } from "./palette";
+
+export type Option<T extends string> = { id: T; label: string; hint?: string };
+
+export const STYLES: Option<LyricStyle>[] = [
+  { id: "sing", label: "Sing", hint: "One line at a time" },
+  { id: "thread", label: "Thread", hint: "Past lines stay" },
+  { id: "poster", label: "Poster", hint: "Big stacked words" },
+  { id: "monolith", label: "Monolith", hint: "Rising wall of lines" },
+  { id: "constellation", label: "Stars", hint: "Words on a star map" },
+  { id: "stack", label: "Stack", hint: "Tilted word cards" },
+  { id: "convo", label: "Convo", hint: "Chat bubbles" },
+  { id: "off", label: "Off", hint: "Glow only" },
+];
+
+export const FONTS: Option<FontPack>[] = [
+  { id: "auto", label: "Auto" },
+  { id: "calm", label: "Clean" },
+  { id: "poster", label: "Poster" },
+  { id: "mono", label: "Mono" },
+  { id: "serif", label: "Serif" },
+  { id: "round", label: "Round" },
+];
+
+/** "custom" is not a mode of its own: it means the lyrics stop following the cover. */
+export const LYRIC_COLORS: Option<LyricColorMode | "custom">[] = [
+  { id: "tint", label: "Tinted" },
+  { id: "white", label: "White" },
+  { id: "gradient", label: "Gradient" },
+  { id: "cycle", label: "Change per line" },
+  { id: "prism", label: "Rainbow" },
+  { id: "custom", label: "Custom" },
+];
+
+export const PALETTES: Option<string>[] = [
+  ...Object.keys(PRESETS).map((id) => ({
+    id,
+    label: id === "from the art" ? "Album cover" : id[0].toUpperCase() + id.slice(1),
+  })),
+  { id: "custom", label: "Custom" },
+];
+
+export type Backdrop = "glass" | "mirror" | "halftone" | "ascii" | "off";
+export const BACKDROPS: Option<Backdrop>[] = [
+  { id: "glass", label: "Glass", hint: "Blurred cover" },
+  { id: "mirror", label: "Mirror", hint: "Cover fills the screen" },
+  { id: "halftone", label: "Dots", hint: "Printed dots" },
+  { id: "ascii", label: "Text", hint: "Drawn in characters" },
+  { id: "off", label: "Black", hint: "No artwork" },
+];
+
+export const EFFECTS: Option<StageTexture>[] = [
+  { id: "none", label: "None" },
+  { id: "rain", label: "Rain" },
+  { id: "dust", label: "Dust" },
+  { id: "grain", label: "Film grain" },
+  { id: "aurora", label: "Aurora" },
+  { id: "scanlines", label: "Scan lines" },
+];
+
+export const POSITIONS: Option<AppSettings["lyricPosition"]>[] = [
+  { id: "top-left", label: "Top left" },
+  { id: "top", label: "Top" },
+  { id: "top-right", label: "Top right" },
+  { id: "left", label: "Left" },
+  { id: "center", label: "Center" },
+  { id: "right", label: "Right" },
+  { id: "bottom-left", label: "Bottom left" },
+  { id: "bottom", label: "Bottom" },
+  { id: "bottom-right", label: "Bottom right" },
+];
+
+export const nextId = <T extends string>(options: Option<T>[], current: T): T =>
+  options[(options.findIndex((o) => o.id === current) + 1) % options.length].id;
+
+/** A choice only the Controls window needs, remembered on this computer. */
+function useStored<T extends string>(key: string, options: { id: T }[], fallback: T) {
+  const [value, setValue] = useState<T>(() => {
+    const saved = localStorage.getItem(key);
+    return options.find((o) => o.id === saved)?.id ?? fallback;
+  });
+  const store = useCallback(
+    (next: T) => {
+      setValue(next);
+      localStorage.setItem(key, next);
+    },
+    [key],
+  );
+  return [value, store] as const;
+}
+
+const ON_OFF: { id: "0" | "1" }[] = [{ id: "0" }, { id: "1" }];
+
+export function useStagePrefs() {
+  const [backdrop, setBackdrop] = useStored("lumos:stageBgMode", BACKDROPS, "glass");
+  const [effect, setEffect] = useStored("lumos:stageTexture", EFFECTS, "rain");
+  const [edgeGlow, setEdgeGlow] = useStored("lumos:stageGlow", ON_OFF, "1");
+  const [chords, setChords] = useStored("lumos:showChords", ON_OFF, "0");
+  return {
+    backdrop,
+    setBackdrop,
+    effect,
+    setEffect,
+    edgeGlow: edgeGlow === "1",
+    setEdgeGlow: (on: boolean) => setEdgeGlow(on ? "1" : "0"),
+    chords: chords === "1",
+    setChords: (on: boolean) => setChords(on ? "1" : "0"),
+  };
+}
+export type StagePrefs = ReturnType<typeof useStagePrefs>;

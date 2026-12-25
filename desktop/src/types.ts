@@ -17,6 +17,7 @@ export type LyricPosition =
   | "bottom-left"
   | "bottom"
   | "bottom-right";
+export type LyricColorMode = "tint" | "white" | "gradient" | "cycle" | "prism";
 export type FontPack = "auto" | "calm" | "poster" | "mono" | "serif" | "round";
 
 export interface AppSettings {
@@ -46,6 +47,11 @@ export interface AppSettings {
   syncOffsetMs: number;
   monitorIndex: number;
   stageBgOpacity: number;
+  rotateGlow: boolean;
+  lyricColorMode: LyricColorMode;
+  customRim: boolean;
+  rimPrimary: string;
+  rimSecondary: string;
 }
 
 export const SETTINGS_VERSION = 2;
@@ -77,6 +83,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   syncOffsetMs: 0,
   monitorIndex: 0,
   stageBgOpacity: 0.78,
+  rotateGlow: true,
+  lyricColorMode: "tint",
+  customRim: false,
+  rimPrimary: "#b06cd9",
+  rimSecondary: "#569ed6",
 };
 
 const PRESET_ALIASES: Record<string, string> = {
@@ -110,6 +121,18 @@ export function migrateSettings(raw: Partial<AppSettings>): AppSettings {
     merged.settingsVersion = SETTINGS_VERSION;
   }
   return merged;
+}
+
+/** Choices older versions kept in the Controls window only, where the overlay could not see them. */
+export function legacyPrefs(read: (key: string) => string | null): Partial<AppSettings> {
+  const out: Partial<AppSettings> = {};
+  const rotate = read("lumos:rotateGlow");
+  if (rotate === "0" || rotate === "1") out.rotateGlow = rotate === "1";
+  const mode = read("lumos:lyricColorMode");
+  if (mode && ["tint", "white", "gradient", "cycle", "prism"].includes(mode)) {
+    out.lyricColorMode = mode as LyricColorMode;
+  }
+  return out;
 }
 
 export interface NowPlayingPayload {

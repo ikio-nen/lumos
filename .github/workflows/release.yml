@@ -1,0 +1,113 @@
+# Pull requests: test and build on every OS, publish nothing.
+# Tag vX.Y.Z:    the same, then a DRAFT GitHub release. Nothing is public until someone publishes it.
+name: Release
+
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Tag matches the app version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")"
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+
+  desktop:
+    needs: site
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest
+            args: --target universal-apple-darwin
+          - os: ubuntu-22.04 # oldest supported glibc, so the packages also run on older distros
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev \
+            patchelf rpm xdg-utils xvfb dbus-x11 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx tauri build ${{ matrix.args }}
+      - run: cargo test --release --locked
+        working-directory: desktop/src-tauri
+      - run: ../scripts/collect-release.sh "$RUNNER_TEMP/out"
+
+      - name: The installed app starts
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y "$RUNNER_TEMP/out/Lumos-Linux.deb"
+          code=0; dbus-run-session xvfb-run -a timeout 15 lumos || code=$?
+          test "$code" = 124 # still running when timeout stopped it
+      - name: The installed app starts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process "$env:RUNNER_TEMP/out/Lumos-Windows-Setup.exe" -ArgumentList "/S" -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Lumos" -Filter *.exe | Where-Object Name -ne "uninstall.exe" | Select-Object -First 1
+          $app = Start-Process $exe.FullName -PassThru
+          if ($app.WaitForExit(15000)) { throw "Lumos exited with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id
+      - name: The app starts
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/out/Lumos-macOS.dmg"
+          codesign --verify --deep --strict "$RUNNER_TEMP/dmg/Lumos.app"
+          test "$(lipo -archs "$RUNNER_TEMP/dmg/Lumos.app/Contents/MacOS/lumos")" = "x86_64 arm64"
+          "$RUNNER_TEMP/dmg/Lumos.app/Contents/MacOS/lumos" & app=$!
+          sleep 15; kill "$app"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ runner.os }}
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+
+  draft-release:
+    if: github.ref_type == 'tag'
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: node --no-warnings --experimental-strip-types scripts/release-manifest.mjs out
+      - run: gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag --title "Lumos $GITHUB_REF_NAME" --notes-file desktop/RELEASE_NOTES.md
+        env:
+          GH_TOKEN: ${{ github.token }}

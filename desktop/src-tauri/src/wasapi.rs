@@ -1,6 +1,7 @@
-// WASAPI loopback audio level meter (in-memory RMS only — NO audio is ever saved or sent).
+// Audio level loop and the Windows WASAPI loopback reader (in-memory RMS only — NO audio is ever saved or sent).
 // Stops immediately when `running` becomes false and suppresses redundant IPC emits when silent.
 
+use crate::audio::LevelMeter;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -9,25 +10,42 @@ use tauri::{AppHandle, Emitter};
 
 pub fn spawn_wasapi_loop(app: AppHandle, shared_level: Arc<AtomicU32>, running: Arc<AtomicBool>) {
     thread::spawn(move || {
-        #[cfg(target_os = "windows")]
-        {
-            while running.load(Ordering::Relaxed) {
-                if let Err(err) = run_loopback(&app, &shared_level, &running) {
-                    eprintln!("lumos wasapi loopback retry: {err}");
-                    for _ in 0..20 {
-                        if !running.load(Ordering::Relaxed) {
-                            return;
-                        }
-                        thread::sleep(Duration::from_millis(100));
+        while running.load(Ordering::Relaxed) {
+            if let Err(err) = run_loopback(&app, &shared_level, &running) {
+                eprintln!("lumos audio loopback retry: {err}");
+                for _ in 0..20 {
+                    if !running.load(Ordering::Relaxed) {
+                        return;
                     }
+                    thread::sleep(Duration::from_millis(100));
                 }
             }
         }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let _ = (app, shared_level, running);
-        }
     });
+}
+
+#[cfg(not(target_os = "windows"))]
+fn run_loopback(
+    app: &AppHandle,
+    shared_level: &Arc<AtomicU32>,
+    running: &Arc<AtomicBool>,
+) -> Result<(), String> {
+    let mut capture = crate::audio::capture::Capture::new()?;
+    let mut meter = LevelMeter::new();
+    let mut last_emitted: f32 = -1.0;
+    while running.load(Ordering::Relaxed) {
+        let level = meter.push(capture.read(Duration::from_millis(45))?);
+        publish(app, shared_level, level, &mut last_emitted);
+    }
+    Ok(())
+}
+
+fn publish(app: &AppHandle, shared_level: &AtomicU32, level: f32, last_emitted: &mut f32) {
+    shared_level.store(level.to_bits(), Ordering::Relaxed);
+    if (level - *last_emitted).abs() >= 0.015 {
+        *last_emitted = level;
+        let _ = app.emit("audio-level", level);
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -88,9 +106,7 @@ fn run_loopback(
 
         audio_client.Start().map_err(|e| format!("Start: {e}"))?;
 
-        let mut floor: f32 = 0.01;
-        let mut peak: f32 = 0.15;
-        let mut smooth: f32 = 0.0;
+        let mut meter = LevelMeter::new();
         let mut last_emitted: f32 = -1.0;
         let mut quiet_ticks: u32 = 0;
 
@@ -149,17 +165,7 @@ fn run_loopback(
                 quiet_ticks = 0;
             }
 
-            // Self-levelling AGC so both quiet acoustic tracks and loud drops pulse cleanly
-            floor = (floor * 0.992 + rms * 0.008).min(rms + 0.005);
-            peak = (peak * 0.995).max(rms).max(floor + 0.06);
-            let norm = ((rms - floor) / (peak - floor)).clamp(0.0, 1.0);
-            smooth += (norm - smooth) * if norm > smooth { 0.55 } else { 0.14 };
-
-            shared_level.store(smooth.to_bits(), Ordering::Relaxed);
-            if (smooth - last_emitted).abs() >= 0.015 {
-                last_emitted = smooth;
-                let _ = app.emit("audio-level", smooth);
-            }
+            publish(app, shared_level, meter.push(rms), &mut last_emitted);
         }
 
         let _ = audio_client.Stop();

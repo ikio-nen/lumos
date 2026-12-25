@@ -50,6 +50,7 @@ export default function App() {
     <a
       href={href}
       className={route === href ? "active" : ""}
+      aria-current={route === href ? "page" : undefined}
       onClick={(e) => {
         e.preventDefault();
         navigate(href);
@@ -83,12 +84,12 @@ export default function App() {
               }}
             >
               <img src="/icon.svg" alt="" />
-              lumos.
+              Lumos
             </a>
             <nav className="nav-links" aria-label="Primary">
-              {link("/download", "download")}
-              {link("/listen", "listen")}
-              {link("/docs", "docs")}
+              {link("/download", "Download")}
+              {link("/listen", "Listen")}
+              {link("/docs", "Docs")}
             </nav>
           </div>
         </header>
@@ -97,7 +98,7 @@ export default function App() {
           {route === "/" && (
             <LandingPage onPalette={setAccent} onPlayingChange={setIntense} />
           )}
-          {route === "/download" && <DownloadPage onPalette={setAccent} />}
+          {route === "/download" && <DownloadPage />}
           {route === "/listen" && (
             <ListenPage
               onPalette={setAccent}
@@ -112,12 +113,11 @@ export default function App() {
 
         <footer className="footer-wrap">
           <div className="footer">
-            <span>lumos. · MIT licence · derived from VedSoni-dev/backlit · not affiliated with Lumn, Verci, or Spotify</span>
-            <span>fullscreen. no video. just music.</span>
+            <span>Lumos is free under the MIT licence. Derived from VedSoni-dev/backlit. Not affiliated with Lumn, Verci, or Spotify.</span>
           </div>
           {route === "/" && (
             <div className="footer-wordmark" aria-hidden="true">
-              lumos.
+              Lumos
             </div>
           )}
         </footer>

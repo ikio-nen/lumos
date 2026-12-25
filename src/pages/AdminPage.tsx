@@ -264,7 +264,7 @@ export function AdminPage() {
               className="btn btn-sm"
               onClick={() =>
                 void navigator.clipboard.writeText(
-                  `Here is your Lumos access token${createdInvite.email ? ` (bound to ${createdInvite.email})` : ""}:\n\nToken: ${createdInvite.raw}\n\nOpen ${window.location.origin}/download or /listen and enter your email + token.`,
+                  `Here is your Lumos access token${createdInvite.email ? ` (bound to ${createdInvite.email})` : ""}:\n\nToken: ${createdInvite.raw}\n\nOpen ${window.location.origin}/listen and enter your email + token to link Spotify.`,
                 )
               }
             >
@@ -288,7 +288,7 @@ export function AdminPage() {
             />
           </div>
           <div className="field">
-            <label>Allowed Email (locks download + Spotify link)</label>
+            <label>Allowed Email (locks the Spotify link)</label>
             <input
               type="email"
               required
@@ -380,6 +380,10 @@ export function AdminPage() {
         {config && (
           <form className="card" onSubmit={saveConfig}>
             <h3 style={{ marginBottom: 12 }}>KV Release Config</h3>
+            <p style={{ marginBottom: 12 }}>
+              Version, filename and checksum come from the latest GitHub release once one is published. These
+              values are the fallback.
+            </p>
             <div className="field">
               <label>Latest version</label>
               <input
@@ -422,7 +426,7 @@ export function AdminPage() {
               />
             </div>
             <div className="field">
-              <label>Update signature (.sig contents, required for in-app updates)</label>
+              <label>Update signature (.sig contents, for older apps that update with a token)</label>
               <input
                 className="input mono"
                 value={config.installerSignature}

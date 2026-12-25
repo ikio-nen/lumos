@@ -1,4 +1,5 @@
-// Windows Global System Media Transport Controls (SMTC) now-playing detector.
+// Now-playing detector: shared payload and event loop, plus the Windows reader
+// (Global System Media Transport Controls). macOS and Linux readers live in media_*.rs.
 // Detects Spotify, Chrome/YouTube, Edge, VLC, Apple Music, Media Player within ~0.5s.
 // Interpolates playback position using LastUpdatedTime for <0.5s lyric sync accuracy.
 
@@ -8,6 +9,13 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
+
+#[cfg(target_os = "linux")]
+use crate::media_linux as platform;
+#[cfg(target_os = "macos")]
+use crate::media_macos as platform;
+#[cfg(target_os = "windows")]
+use win as platform;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,7 +31,7 @@ pub struct NowPlayingPayload {
     pub updated_at_ms: i64,
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -40,7 +48,7 @@ mod win {
     };
     use windows::Storage::Streams::{Buffer, InputStreamOptions};
 
-    pub struct SmtcReader {
+    pub struct Reader {
         manager: GlobalSystemMediaTransportControlsSessionManager,
         last_thumb_key: String,
         last_thumb_url: Option<String>,
@@ -51,7 +59,7 @@ mod win {
         last_emit_ms: i64,
     }
 
-    impl SmtcReader {
+    impl Reader {
         pub fn new() -> Result<Self, String> {
             let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
                 .map_err(|e| e.to_string())?
@@ -67,6 +75,10 @@ mod win {
                 last_est_pos: 0.0,
                 last_emit_ms: 0,
             })
+        }
+
+        pub fn is_alive(&self) -> bool {
+            true
         }
 
         pub fn poll(&mut self) -> Option<NowPlayingPayload> {
@@ -308,15 +320,7 @@ pub fn probe_status() -> SmtcStatus {
         }
     }
     #[cfg(not(target_os = "windows"))]
-    {
-        SmtcStatus {
-            readable: false,
-            session_count: 0,
-            active_player: None,
-            is_playing: false,
-            error: Some("SMTC is Windows-only".into()),
-        }
-    }
+    platform::probe_status()
 }
 
 pub fn control_media(action: &str) -> Result<(), String> {
@@ -377,10 +381,7 @@ pub fn control_media(action: &str) -> Result<(), String> {
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
-    {
-        let _ = action;
-        Ok(())
-    }
+    platform::control_media(action)
 }
 
 pub fn spawn_smtc_loop(
@@ -389,58 +390,61 @@ pub fn spawn_smtc_loop(
     running: Arc<AtomicBool>,
 ) {
     thread::spawn(move || {
-        #[cfg(target_os = "windows")]
-        {
-            let mut reader = None;
-            let mut last_emitted_track = String::new();
-            let mut last_emitted_playing = false;
-            while running.load(Ordering::Relaxed) {
-                if reader.is_none() {
-                    if let Ok(r) = win::SmtcReader::new() {
-                        reader = Some(r);
-                    }
+        let mut reader: Option<platform::Reader> = None;
+        let mut last_emitted_track = String::new();
+        let mut last_emitted_thumb: Option<String> = None;
+        let mut last_payload: Option<NowPlayingPayload> = None;
+        while running.load(Ordering::Relaxed) {
+            if !reader.as_ref().is_some_and(|r| r.is_alive()) {
+                reader = platform::Reader::new().ok();
+            }
+            let mut sleep_ms = 1200u64;
+            if let Some(ref mut r) = reader {
+                let payload = r.poll();
+                if let Ok(mut guard) = latest.lock() {
+                    *guard = payload.clone();
                 }
-                let mut sleep_ms = 1200u64;
-                if let Some(ref mut r) = reader {
-                    let payload = r.poll();
-                    if let Ok(mut guard) = latest.lock() {
-                        *guard = payload.clone();
+                if let Some(mut p) = payload {
+                    let track_key = format!(
+                        "{}|{}|{}",
+                        p.source_app.as_deref().unwrap_or(""),
+                        p.artist,
+                        p.title
+                    );
+                    let is_new_track = track_key != last_emitted_track;
+                    let play_changed = last_payload.as_ref().map(|l| l.playing) != Some(p.playing);
+                    // Artwork can arrive a moment after the title on macOS and Linux.
+                    let new_thumb = p.thumbnail_data_url.is_some() && p.thumbnail_data_url != last_emitted_thumb;
+                    if p.playing {
+                        sleep_ms = 500;
                     }
-                    if let Some(mut p) = payload {
-                        let track_key = format!(
-                            "{}|{}|{}",
-                            p.source_app.as_deref().unwrap_or(""),
-                            p.artist,
-                            p.title
-                        );
-                        let is_new_track = track_key != last_emitted_track;
-                        let play_changed = p.playing != last_emitted_playing;
-                        if p.playing {
-                            sleep_ms = 500;
-                        }
-                        // Avoid cloning and IPC-serializing large base64 thumbnails on every poll tick.
-                        if !is_new_track {
-                            p.thumbnail_data_url = None;
-                        }
-                        if is_new_track || play_changed || p.playing {
-                            last_emitted_track = track_key;
-                            last_emitted_playing = p.playing;
-                            let _ = app.emit("now-playing", p);
-                        }
+                    if is_new_track || new_thumb {
+                        last_emitted_thumb = p.thumbnail_data_url.clone();
+                    } else {
+                        // Avoid IPC-serializing large base64 thumbnails on every poll tick.
+                        p.thumbnail_data_url = None;
                     }
-                }
-                // Sleep in small slices so shutdown is near-instant.
-                let mut remaining = sleep_ms;
-                while remaining > 0 && running.load(Ordering::Relaxed) {
-                    let step = remaining.min(100);
-                    thread::sleep(Duration::from_millis(step));
-                    remaining -= step;
+                    if is_new_track || play_changed || new_thumb || p.playing {
+                        last_emitted_track = track_key;
+                        last_payload = Some(NowPlayingPayload { thumbnail_data_url: None, ..p.clone() });
+                        let _ = app.emit("now-playing", p);
+                    }
+                } else if let Some(p) = last_payload.as_mut().filter(|p| p.playing) {
+                    // The player quit mid-song: pause, or the lyrics would keep scrolling.
+                    let now = now_ms();
+                    p.position += (now - p.updated_at_ms) as f64 / 1000.0;
+                    p.updated_at_ms = now;
+                    p.playing = false;
+                    let _ = app.emit("now-playing", p.clone());
                 }
             }
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let _ = (app, latest, running);
+            // Sleep in small slices so shutdown is near-instant.
+            let mut remaining = sleep_ms;
+            while remaining > 0 && running.load(Ordering::Relaxed) {
+                let step = remaining.min(100);
+                thread::sleep(Duration::from_millis(step));
+                remaining -= step;
+            }
         }
     });
 }

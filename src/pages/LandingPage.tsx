@@ -3,11 +3,11 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type FormEvent,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
 import { navigate } from "../App";
+import { isDesktop, OS_NAMES, visitorOs, type DesktopOs } from "../lib/platform";
 
 type MoodId = "velvet" | "afterglow" | "glacier" | "emerald" | "silver";
 type FontPack = "calm" | "poster" | "mono" | "serif" | "round";
@@ -30,65 +30,65 @@ type LoopStep = {
 };
 
 const FONT_PACKS: { id: FontPack; label: string }[] = [
-  { id: "calm", label: "calm" },
-  { id: "poster", label: "poster" },
-  { id: "mono", label: "mono" },
-  { id: "serif", label: "serif" },
-  { id: "round", label: "round" },
+  { id: "calm", label: "Clean" },
+  { id: "poster", label: "Poster" },
+  { id: "mono", label: "Mono" },
+  { id: "serif", label: "Serif" },
+  { id: "round", label: "Round" },
 ];
 
 const LYRIC_STYLES: { id: LyricStyle; label: string }[] = [
-  { id: "sing", label: "sing" },
-  { id: "poster", label: "poster" },
-  { id: "thread", label: "thread" },
+  { id: "sing", label: "Sing" },
+  { id: "poster", label: "Poster" },
+  { id: "thread", label: "Thread" },
 ];
 
 // Exact retuned palettes shared with the desktop app (saturation <= 0.62).
 const MOODS: Mood[] = [
   {
     id: "velvet",
-    label: "velvet",
+    label: "Velvet",
     colors: ["#b06cd9", "#c95b7a", "#e8d8f5"],
-    track: "midnight glass",
+    track: "Midnight glass",
     artist: "quiet session",
     bpm: 92,
-    preview: "/previews/velvet.png",
+    preview: "/previews/velvet.webp",
   },
   {
     id: "afterglow",
-    label: "afterglow",
+    label: "Afterglow",
     colors: ["#f08a5d", "#e3687a", "#fff1e6"],
-    track: "sodium lights",
+    track: "Sodium lights",
     artist: "quiet session",
     bpm: 102,
-    preview: "/previews/afterglow.png",
+    preview: "/previews/afterglow.webp",
   },
   {
     id: "glacier",
-    label: "glacier",
+    label: "Glacier",
     colors: ["#569ed6", "#4ab8a8", "#dceefa"],
-    track: "static over water",
+    track: "Static over water",
     artist: "quiet session",
     bpm: 86,
-    preview: "/previews/glacier.png",
+    preview: "/previews/glacier.webp",
   },
   {
     id: "emerald",
-    label: "emerald",
+    label: "Emerald",
     colors: ["#49ba96", "#7bbf7f", "#dff5e8"],
-    track: "late rain stereo",
+    track: "Late rain stereo",
     artist: "quiet session",
     bpm: 90,
-    preview: "/previews/emerald.png",
+    preview: "/previews/emerald.webp",
   },
   {
     id: "silver",
-    label: "silver",
+    label: "Silver",
     colors: ["#d8e0ee", "#b2c2db", "#ffffff"],
-    track: "quiet room",
+    track: "Quiet room",
     artist: "quiet session",
     bpm: 80,
-    preview: "/previews/silver.png",
+    preview: "/previews/silver.webp",
   },
 ];
 
@@ -117,19 +117,27 @@ const THREAD_HISTORY: string[] = [
 const FAQ_ITEMS: { q: string; a: string }[] = [
   {
     q: "Does it get in the way of clicking?",
-    a: "No. The overlay is click-through by default, and you can toggle it anytime from the tray or hotkey Ctrl+Shift+L.",
+    a: "No. Clicks pass through the overlay to the app underneath. You can change that from the tray icon or with Ctrl+Shift+L.",
   },
   {
     q: "How does it react to the beat?",
-    a: "Brightness breathes softly with playback energy while keeping rim thickness fixed and the centre of your screen clear.",
+    a: "The glow gets brighter as the music gets louder. The rim stays the same thickness and the centre of your screen stays clear.",
   },
   {
     q: "Does it record or upload my audio?",
-    a: "Never. Levels are measured in memory only to drive brightness. No audio is recorded, saved, or sent anywhere.",
+    a: "No. It measures loudness in memory to set the brightness. No audio is recorded, saved, or sent anywhere.",
+  },
+  {
+    q: "Which systems does it run on?",
+    a: "Windows 10 and 11, macOS 14.6 or newer on Apple Silicon and Intel, and 64-bit Linux. On Linux it uses X11, or XWayland on Wayland desktops.",
+  },
+  {
+    q: "Why does macOS block it the first time?",
+    a: "Lumos isn't notarized by Apple. Open it once, then choose Open Anyway in System Settings → Privacy & Security. The download page has the steps.",
   },
   {
     q: "How do I close it or change fonts?",
-    a: "Lumos Controls opens in your taskbar with a Quit button and live font pack picker. You can also press Ctrl+Shift+Q or use the tray icon anytime.",
+    a: "Open the Lumos window. Fonts are under Lyrics, and Quit is at the bottom of Settings. You can also quit with Ctrl+Shift+Q or from the tray icon.",
   },
 ];
 
@@ -157,7 +165,7 @@ export function LandingPage({
 }) {
   const reducedMotion = usePrefersReducedMotion();
 
-  const [token, setToken] = useState("");
+  const os = visitorOs();
   const [loopStepIdx, setLoopStepIdx] = useState(0);
   const [moodIdx, setMoodIdx] = useState(0);
   const [fontPack, setFontPack] = useState<FontPack>("calm");
@@ -345,12 +353,6 @@ export function LandingPage({
     }
   }
 
-  function onGateSubmit(e: FormEvent) {
-    e.preventDefault();
-    const t = token.trim();
-    navigate(t ? `/download?token=${encodeURIComponent(t)}` : "/download");
-  }
-
   const demoStyle = {
     "--demo-a": mood.colors[0],
     "--demo-b": mood.colors[1],
@@ -371,9 +373,8 @@ export function LandingPage({
       {/* 1. HERO: wide split, bigger headline, live looping DOM/CSS demo */}
       <section className="hero-split">
         <div className="hero-copy">
-          <div className="section-kicker hero-kicker">windows overlay · offline by default</div>
           <h1 className="hero-title">
-            your screen{" "}
+            Your screen{" "}
             <em className="serif-accent" style={{ color: mood.colors[0] }}>
               glows
             </em>{" "}
@@ -381,19 +382,19 @@ export function LandingPage({
             <em className="serif-accent" style={{ color: mood.colors[2] }}>
               song
             </em>
-            .
           </h1>
           <p className="lead">
             A calm rim of colour follows your music, and lyrics light up word by word right on your desktop.
           </p>
           <div className="hero-actions">
             <button type="button" className="btn btn-primary" onClick={() => navigate("/download")}>
-              download for windows
+              {isDesktop(os) ? `Download for ${OS_NAMES[os]}` : "Download"}
             </button>
             <button type="button" className="btn" onClick={() => navigate("/listen")}>
-              try web player
+              Try the web player
             </button>
           </div>
+          <p className="micro">Free and open source, for Windows, macOS and Linux.</p>
           <div className="chip-rows">
             <div className="mood-strip" role="group" aria-label="Glow presets">
               {MOODS.map((m, i) => (
@@ -412,7 +413,7 @@ export function LandingPage({
                 </button>
               ))}
             </div>
-            <div className="mood-strip" role="group" aria-label="Lyric font packs and styles">
+            <div className="mood-strip" role="group" aria-label="Lyric fonts">
               {FONT_PACKS.map((fp) => (
                 <button
                   key={fp.id}
@@ -424,7 +425,8 @@ export function LandingPage({
                   {fp.label}
                 </button>
               ))}
-              <span className="chip-divider" aria-hidden="true" />
+            </div>
+            <div className="mood-strip" role="group" aria-label="Lyric styles">
               {LYRIC_STYLES.map((st) => (
                 <button
                   key={st.id}
@@ -457,10 +459,10 @@ export function LandingPage({
 
           <div className="ld-top-badges">
             <span className="ld-state-pill">
-              {lyricStyle} · {fontPack} · {mood.label}
+              {LYRIC_STYLES.find((st) => st.id === lyricStyle)?.label}, {mood.label}
             </span>
             <span className={`ld-state-pill${autoCycle && loopActive ? " is-live" : ""}`}>
-              {autoCycle ? (hovered ? "paused (hover)" : loopActive ? "auto loop" : "paused") : "manual"}
+              {loopActive ? "Playing" : "Paused"}
             </span>
           </div>
 
@@ -548,7 +550,7 @@ export function LandingPage({
             </span>
             {!autoCycle && !reducedMotion && (
               <button type="button" className="btn btn-sm" onClick={resumeAutoLoop}>
-                auto
+                Auto
               </button>
             )}
             <button
@@ -557,7 +559,7 @@ export function LandingPage({
               onClick={() => setPlaying((p) => !p)}
               disabled={reducedMotion}
             >
-              {playing ? "pause" : "play"}
+              {playing ? "Pause" : "Play"}
             </button>
           </div>
         </div>
@@ -566,9 +568,8 @@ export function LandingPage({
       {/* 2. DRAG COMPARISON: glow off vs glow on over a pure white document capture */}
       <section className="section-block" data-reveal="true">
         <div className="section-head">
-          <div className="section-kicker">01 · before / after</div>
-          <h2>bright colour on the rim, pure white in the middle.</h2>
-          <p>Drag across the document to compare glow off versus glow on in the active preset.</p>
+          <h2>Colour at the edge, clear in the middle</h2>
+          <p>Drag across the document to compare it with the glow off and on.</p>
         </div>
 
         <div
@@ -606,8 +607,8 @@ export function LandingPage({
             <WhiteDocScene />
           </div>
 
-          <span className="cmp-label cmp-label-left">glow off</span>
-          <span className="cmp-label cmp-label-right">glow on · {mood.label}</span>
+          <span className="cmp-label cmp-label-left">Glow off</span>
+          <span className="cmp-label cmp-label-right">Glow on</span>
 
           <div
             className="cmp-handle"
@@ -633,7 +634,7 @@ export function LandingPage({
         <img
           key={mood.id}
           src={mood.preview}
-          alt={`${mood.label} full-bleed desktop overlay capture`}
+          alt={`Lyrics on a desktop with the ${mood.label} glow around the screen edge`}
           className="fb-img"
         />
         <div className="fb-vignette" aria-hidden="true" />
@@ -646,8 +647,7 @@ export function LandingPage({
         />
         <div className="fb-overlay">
           <div className="fb-left">
-            <div className="section-kicker">02 · real desktop capture</div>
-            <h2>five calm moods, or pulled from the cover.</h2>
+            <h2>Five calm moods, or colours from the cover</h2>
           </div>
           <div className="fb-right" role="group" aria-label="Switch full-bleed preset">
             {MOODS.map((m, i) => (
@@ -669,12 +669,11 @@ export function LandingPage({
         </div>
       </section>
 
-      {/* 4. Three lyric styles with staggered scroll reveal */}
+      {/* 4. Three of the seven lyric styles */}
       <section className="section-block">
         <div className="section-head" data-reveal="true">
-          <div className="section-kicker">03 · lyrics</div>
-          <h2>three ways to read the song.</h2>
-          <p>No floating clutter. Pick the layout and font pack that fit the room.</p>
+          <h2>Seven ways to read the song</h2>
+          <p>Three of them are below. The app also has Monolith, Stars, Stack and Convo.</p>
         </div>
         <div className="grid-3">
           <div className="card style-tile" data-reveal="true" style={{ "--reveal-delay": "0ms" } as CSSProperties}>
@@ -687,7 +686,7 @@ export function LandingPage({
               <span className="demo-w">dark</span>
             </div>
             <h3>Sing</h3>
-            <p>One focused line in Manrope with spring word lighting and next-line context.</p>
+            <p>One line at a time, lit word by word, with the next line underneath.</p>
           </div>
           <div className="card style-tile" data-reveal="true" style={{ "--reveal-delay": "70ms" } as CSSProperties}>
             <div className="tile-stage thread-preview fp-mono">
@@ -696,7 +695,7 @@ export function LandingPage({
               <span className="tp-line fade-1">turn the room dark</span>
             </div>
             <h3>Thread</h3>
-            <p>Left-aligned JetBrains Mono text above your taskbar with soft history fade.</p>
+            <p>Past lines stay on screen and fade as the song moves on.</p>
           </div>
           <div className="card style-tile" data-reveal="true" style={{ "--reveal-delay": "140ms" } as CSSProperties}>
             <div className="tile-stage poster-preview fp-poster">
@@ -711,8 +710,32 @@ export function LandingPage({
               </div>
             </div>
             <h3>Poster</h3>
-            <p>Stacked uppercase Anton words for late-night fullscreen listening.</p>
+            <p>Big stacked words, made for full-screen listening.</p>
           </div>
+        </div>
+      </section>
+
+      {/* The app itself, with a made-up song */}
+      <section className="section-block" data-reveal="true">
+        <div className="section-head">
+          <h2>Everything in one window</h2>
+          <p>Change the style, colours and timing, and see the result before it reaches your screen.</p>
+        </div>
+        <div className="app-shots">
+          <img
+            src="/app/controls.webp"
+            width={1800}
+            height={1280}
+            loading="lazy"
+            alt="Lumos window with a live lyric preview, eight lyric choices, fonts, and a player bar"
+          />
+          <img
+            src="/app/full-screen.webp"
+            width={1920}
+            height={1200}
+            loading="lazy"
+            alt="Full-screen lyrics over blurred album artwork, with a coloured glow around the edge"
+          />
         </div>
       </section>
 
@@ -737,20 +760,18 @@ export function LandingPage({
       {/* 6. How it works + Privacy */}
       <section className="grid-2">
         <div className="card" data-reveal="true" style={{ "--reveal-delay": "0ms" } as CSSProperties}>
-          <div className="section-kicker">how it works</div>
-          <h3>runs quietly alongside your player.</h3>
+          <h3>Runs quietly beside your player</h3>
           <ol className="step-list">
             <li>Play music in Spotify, your browser, or a local player.</li>
-            <li>Lumos follows Windows media controls in the background.</li>
+            <li>Lumos follows your system&rsquo;s media controls in the background.</li>
             <li>A thin rim of light and synced lyrics appear. Clicks pass straight through.</li>
           </ol>
         </div>
         <div className="card" data-reveal="true" style={{ "--reveal-delay": "80ms" } as CSSProperties}>
-          <div className="section-kicker">private by default</div>
-          <h3>zero uploads, zero telemetry.</h3>
+          <h3>Your audio stays on your computer</h3>
           <p>
-            Audio levels are measured in memory only to breathe with the beat. Nothing is recorded,
-            saved, or uploaded. No account is required, and local audio files never leave your disk.
+            Lumos measures loudness in memory so the glow can follow the music. Nothing is recorded, saved, or
+            uploaded. You don&rsquo;t need an account, and local audio files never leave your disk.
           </p>
           <p style={{ marginTop: 10 }}>
             Idle glow is off by default so your screen stays calm whenever music stops.
@@ -758,34 +779,30 @@ export function LandingPage({
         </div>
       </section>
 
-      {/* 7. Token gate placed BELOW the value sections */}
+      {/* 7. Downloads, placed below the value sections */}
       <section className="gate-section" data-reveal="true">
         <div>
-          <div className="section-kicker">windows 10 / 11 · x64</div>
-          <h2>ready to download?</h2>
-          <p>Enter the invite token sent to your email to unlock the about 2.1 MiB Windows installer.</p>
+          <h2>Download Lumos</h2>
+          <p>Windows 10 or 11, macOS 14.6 or newer, or Linux (.deb, .rpm, AppImage, .tar.gz).</p>
         </div>
-        <form className="pill-form gate-form" onSubmit={onGateSubmit}>
-          <input
-            className="pill-input"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="enter your access token"
-            aria-label="Your access token"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <button type="submit" className="btn btn-primary">
-            unlock download
-          </button>
-        </form>
+        <div className="row">
+          {(Object.keys(OS_NAMES) as DesktopOs[]).map((o) => (
+            <button
+              key={o}
+              type="button"
+              className={`btn${o === os ? " btn-primary" : ""}`}
+              onClick={() => navigate(`/download?os=${o}`)}
+            >
+              {OS_NAMES[o]}
+            </button>
+          ))}
+        </div>
       </section>
 
       {/* 8. FAQ Accordion (smooth height) */}
       <section className="section-block" data-reveal="true">
         <div className="section-head">
-          <div className="section-kicker">04 · faq</div>
-          <h2>questions</h2>
+          <h2>Questions</h2>
         </div>
         <div className="faq-list">
           {FAQ_ITEMS.map((item, i) => {
@@ -826,7 +843,6 @@ function WhiteDocScene() {
         <span className="wdoc-tab">notes.md</span>
       </div>
       <div className="wdoc-sheet">
-        <div className="wdoc-eyebrow">DOCUMENT CENTRE · #FFFFFF</div>
         <div className="wdoc-h">Clean paper stays completely white.</div>
         <p className="wdoc-p">
           Only the outer edge catches a calm 2px rim and soft wash that fades out well before the

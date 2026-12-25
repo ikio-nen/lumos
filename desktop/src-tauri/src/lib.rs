@@ -1,4 +1,11 @@
+mod audio;
 mod external;
+#[cfg(not(target_os = "windows"))]
+mod host;
+#[cfg(target_os = "linux")]
+mod media_linux;
+#[cfg(target_os = "macos")]
+mod media_macos;
 mod settings;
 mod smtc;
 mod wasapi;
@@ -17,6 +24,13 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use wasapi::spawn_wasapi_loop;
 
+const USER_AGENT: &str =
+    concat!("Lumos/", env!("CARGO_PKG_VERSION"), " (https://github.com/ikio-nen/lumos)");
+
+/// Newest published Windows installer. Its signature sits next to it as `<url>.sig`.
+const UPDATE_URL: &str =
+    "https://github.com/ikio-nen/lumos/releases/latest/download/Lumos-Windows-Setup.exe";
+
 struct AppState {
     settings: Mutex<AppSettings>,
     now_playing: Arc<Mutex<Option<NowPlayingPayload>>>,
@@ -29,7 +43,9 @@ fn clean_shutdown(app: &AppHandle) {
         state.running.store(false, Ordering::Relaxed);
     }
     apply_keep_awake(false);
-    // Destroy overlay explicitly so both WebView2 child processes exit immediately.
+    #[cfg(not(target_os = "windows"))]
+    host::stop_all();
+    // Destroy overlay explicitly so both webview child processes exit immediately.
     if let Some(ov) = app.get_webview_window("overlay") {
         let _ = ov.close();
     }
@@ -51,6 +67,33 @@ struct MonitorInfo {
 fn apply_click_through(app: &AppHandle, enabled: bool) {
     if let Some(win) = app.get_webview_window("overlay") {
         let _ = win.set_ignore_cursor_events(enabled);
+    }
+}
+
+/// Keep the overlay above other windows. On macOS that also means the menu bar, every Space,
+/// and other apps' full-screen windows, which a plain "always on top" window does not cover.
+fn apply_on_top(app: &AppHandle, enabled: bool) {
+    let Some(win) = app.get_webview_window("overlay") else {
+        return;
+    };
+    let _ = win.set_always_on_top(enabled);
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSScreenSaverWindowLevel, NSWindow, NSWindowCollectionBehavior};
+        let _ = win.clone().run_on_main_thread(move || {
+            let Ok(ptr) = win.ns_window() else { return };
+            // SAFETY: Tauri returns this window's live NSWindow, and we are on the main thread.
+            let ns = unsafe { &*(ptr as *const NSWindow) };
+            if enabled {
+                ns.setLevel(NSScreenSaverWindowLevel);
+            }
+            ns.setCollectionBehavior(
+                NSWindowCollectionBehavior::CanJoinAllSpaces
+                    | NSWindowCollectionBehavior::FullScreenAuxiliary
+                    | NSWindowCollectionBehavior::Stationary
+                    | NSWindowCollectionBehavior::IgnoresCycle,
+            );
+        });
     }
 }
 
@@ -77,19 +120,19 @@ fn quit_app(app: AppHandle) {
     clean_shutdown(&app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn smtc_control(action: String) -> Result<(), String> {
     smtc::control_media(&action)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_smtc_status() -> smtc::SmtcStatus {
     smtc::probe_status()
 }
 
 /// Native Rust HTTP GET helper strictly allowlisted to LRCLIB, iTunes Search, and Lumos update config.
-/// Eliminates WebView2 CORS preflight failures when fetching lyrics or checking for updates.
-#[tauri::command]
+/// Eliminates webview CORS preflight failures when fetching lyrics or checking for updates.
+#[tauri::command(async)]
 fn http_get_json(url: String) -> Result<String, String> {
     let allowed = url.starts_with("https://lrclib.net/")
         || url.starts_with("https://itunes.apple.com/")
@@ -103,76 +146,33 @@ fn http_get_json(url: String) -> Result<String, String> {
         .build();
     let res = agent
         .get(&url)
-        .set("User-Agent", "LumosWindows/0.2.0 (https://github.com/ikio-nen/lumos)")
+        .set("User-Agent", USER_AGENT)
         .set("Accept", "application/json")
         .call()
         .map_err(|e| format!("HTTP error: {e}"))?;
     res.into_string().map_err(|e| format!("Read error: {e}"))
 }
 
-/// In-app hot updater: verifies email-bound token against Lumos Worker, downloads the
-/// NSIS setup exe, checks its signature against the built-in key, and launches it without a browser.
-#[tauri::command]
-fn download_and_run_update(base_url: String, token: String, email: String) -> Result<String, String> {
-    let base = base_url.trim_end_matches('/');
-    let allowed = base == "https://lumos.745482.xyz"
-        || base == "https://lumos-windows.falacylabs.workers.dev";
-    if !allowed {
-        return Err("Update server URL is not allowlisted".to_string());
-    }
-    if token.trim().len() < 8 {
-        return Err("Enter a valid access token".to_string());
+/// Windows in-app updater: downloads the newest public installer, checks its signature against the
+/// built-in key, and launches it. macOS and Linux users update from the download page.
+#[tauri::command(async)]
+fn download_and_run_update() -> Result<String, String> {
+    if !cfg!(target_os = "windows") {
+        return Err("Download the new version from the website".to_string());
     }
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(90))
-        .redirects(0)
+        .user_agent(USER_AGENT)
         .build();
-    let verify_url = format!("{base}/api/token/verify");
-    let body = serde_json::json!({
-        "token": token.trim(),
-        "email": email.trim(),
-    });
-    let verify_res = agent
-        .post(&verify_url)
-        .set("User-Agent", "LumosWindows/0.2.0")
-        .set("Content-Type", "application/json")
-        .send_string(&body.to_string())
-        .map_err(|e| format!("Token check failed: {e}"))?;
-    let json_text = verify_res.into_string().map_err(|e| e.to_string())?;
-    let parsed: serde_json::Value =
-        serde_json::from_str(&json_text).map_err(|e| format!("Bad server response: {e}"))?;
-    if parsed.get("ok").and_then(|v| v.as_bool()) != Some(true) {
-        let msg = parsed
-            .get("error")
-            .and_then(|v| v.as_str())
-            .unwrap_or("Token rejected");
-        return Err(msg.to_string());
-    }
-    let dl_path = parsed
-        .get("downloadUrl")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "Server did not return a download link".to_string())?;
-    if !dl_path.starts_with("/api/dl?") {
-        return Err("Server returned an unexpected download link".to_string());
-    }
-    let dl_url = format!("{base}{dl_path}");
-    let signature = parsed
-        .pointer("/release/signature")
-        .and_then(|v| v.as_str())
-        .unwrap_or_default();
-
-    let dl_res = agent
-        .get(&dl_url)
-        .set("User-Agent", "LumosWindows/0.2.0")
-        .call()
-        .map_err(|e| format!("Download failed: {e}"))?;
-    let mut reader = dl_res.into_reader();
+    let signature = match agent.get(&format!("{UPDATE_URL}.sig")).call() {
+        Ok(res) => res.into_string().map_err(|e| format!("Read error: {e}"))?,
+        Err(ureq::Error::Status(404, _)) => String::new(),
+        Err(e) => return Err(format!("Download failed: {e}")),
+    };
     let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut reader, &mut bytes).map_err(|e| format!("Read error: {e}"))?;
-    if bytes.len() < 400_000 {
-        return Err("Downloaded file was too small to be a valid installer".to_string());
-    }
-    external::verify_update(&bytes, signature)?;
+    let res = agent.get(UPDATE_URL).call().map_err(|e| format!("Download failed: {e}"))?;
+    std::io::Read::read_to_end(&mut res.into_reader(), &mut bytes).map_err(|e| format!("Read error: {e}"))?;
+    external::verify_update(&bytes, &signature)?;
     let temp_path = std::env::temp_dir().join("Lumos-Update-Setup.exe");
     std::fs::write(&temp_path, &bytes).map_err(|e| format!("Could not save installer: {e}"))?;
 
@@ -198,8 +198,34 @@ fn apply_keep_awake(enabled: bool) {
             SetThreadExecutionState(ES_CONTINUOUS);
         }
     }
-    #[cfg(not(target_os = "windows"))]
-    let _ = enabled;
+    // `caffeinate` exits by itself if Lumos dies, thanks to -w.
+    #[cfg(target_os = "macos")]
+    if enabled {
+        let mut cmd = host::command("/usr/bin/caffeinate");
+        cmd.args(["-d", "-i", "-w", &std::process::id().to_string()]);
+        let _ = host::start("caffeinate", cmd);
+    } else {
+        host::stop("caffeinate");
+    }
+    // The desktop drops the inhibit when this D-Bus connection closes.
+    #[cfg(target_os = "linux")]
+    {
+        use dbus::blocking::Connection;
+        static INHIBIT: Mutex<Option<Connection>> = Mutex::new(None);
+        let connection = enabled.then(Connection::new_session).and_then(Result::ok).filter(|c| {
+            let proxy = c.with_proxy(
+                "org.freedesktop.ScreenSaver",
+                "/org/freedesktop/ScreenSaver",
+                std::time::Duration::from_secs(2),
+            );
+            let reply: Result<(u32,), _> =
+                proxy.method_call("org.freedesktop.ScreenSaver", "Inhibit", ("Lumos", "Showing lyrics"));
+            reply.is_ok()
+        });
+        if let Ok(mut guard) = INHIBIT.lock() {
+            *guard = connection;
+        }
+    }
 }
 
 #[tauri::command]
@@ -248,9 +274,7 @@ fn set_click_through(app: AppHandle, state: State<AppState>, enabled: bool) {
 
 #[tauri::command]
 fn set_always_on_top(app: AppHandle, state: State<AppState>, enabled: bool) {
-    if let Some(win) = app.get_webview_window("overlay") {
-        let _ = win.set_always_on_top(enabled);
-    }
+    apply_on_top(&app, enabled);
     if let Ok(mut guard) = state.settings.lock() {
         guard.always_on_top = enabled;
         let _ = write_settings(&guard);
@@ -258,14 +282,18 @@ fn set_always_on_top(app: AppHandle, state: State<AppState>, enabled: bool) {
     }
 }
 
+/// Every way of showing or hiding the overlay goes through here, so Controls always knows its state.
 #[tauri::command]
 fn set_overlay_visible(app: AppHandle, visible: bool) {
     if let Some(win) = app.get_webview_window("overlay") {
-        if visible {
-            let _ = win.show();
-        } else {
-            let _ = win.hide();
-        }
+        let _ = if visible { win.show() } else { win.hide() };
+        let _ = app.emit("overlay-visible", visible);
+    }
+}
+
+fn flip_overlay(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("overlay") {
+        set_overlay_visible(app.clone(), !win.is_visible().unwrap_or(false));
     }
 }
 
@@ -361,17 +389,9 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::new()
         .menu(&menu)
-        .tooltip("Lumos Windows (Right-click to Quit)")
+        .tooltip("Lumos (Right-click to Quit)")
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "toggle_overlay" => {
-                if let Some(win) = app.get_webview_window("overlay") {
-                    if win.is_visible().unwrap_or(false) {
-                        let _ = win.hide();
-                    } else {
-                        let _ = win.show();
-                    }
-                }
-            }
+            "toggle_overlay" => flip_overlay(app),
             "toggle_click" => {
                 let state = app.state::<AppState>();
                 let next = !state.settings.lock().map(|s| s.click_through).unwrap_or(true);
@@ -385,9 +405,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "toggle_top" => {
                 let state = app.state::<AppState>();
                 let next = !state.settings.lock().map(|s| s.always_on_top).unwrap_or(true);
-                if let Some(win) = app.get_webview_window("overlay") {
-                    let _ = win.set_always_on_top(next);
-                }
+                apply_on_top(app, next);
                 if let Ok(mut guard) = state.settings.lock() {
                     guard.always_on_top = next;
                     let _ = write_settings(&guard);
@@ -417,7 +435,22 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Wayland gives apps no way to place a window or keep it on top, so the overlay runs through
+/// XWayland there. Users can override either variable.
+#[cfg(target_os = "linux")]
+fn prefer_x11() {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("DISPLAY").is_some() {
+        for (name, value) in [("GDK_BACKEND", "x11"), ("WEBKIT_DISABLE_DMABUF_RENDERER", "1")] {
+            if std::env::var_os(name).is_none() {
+                std::env::set_var(name, value);
+            }
+        }
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    prefer_x11();
     let initial = load_settings();
     let now_playing = Arc::new(Mutex::new(None));
     let audio_level = Arc::new(AtomicU32::new(0f32.to_bits()));
@@ -425,7 +458,8 @@ pub fn run() {
     let running_for_setup = running.clone();
     let running_for_exit = running.clone();
 
-    tauri::Builder::default()
+    #[allow(unused_mut)] // only macOS changes it
+    let mut app = tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -436,7 +470,7 @@ pub fn run() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    let toggle_overlay =
+                    let overlay_sc =
                         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyB);
                     let toggle_click =
                         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyL);
@@ -445,14 +479,8 @@ pub fn run() {
 
                     if shortcut == &quit_sc {
                         clean_shutdown(app);
-                    } else if shortcut == &toggle_overlay {
-                        if let Some(win) = app.get_webview_window("overlay") {
-                            if win.is_visible().unwrap_or(false) {
-                                let _ = win.hide();
-                            } else {
-                                let _ = win.show();
-                            }
-                        }
+                    } else if shortcut == &overlay_sc {
+                        flip_overlay(app);
                     } else if shortcut == &toggle_click {
                         let state = app.state::<AppState>();
                         let next = !state.settings.lock().map(|s| s.click_through).unwrap_or(true);
@@ -503,6 +531,8 @@ pub fn run() {
                 let _ = ov.set_fullscreen(false);
             }
             apply_click_through(&handle, initial.click_through);
+            // Raise it first: macOS pushes windows at a normal level down below the menu bar.
+            apply_on_top(&handle, initial.always_on_top);
             apply_monitor(&handle, initial.monitor_index);
             apply_keep_awake(initial.keep_awake);
             let _ = setup_tray(&handle);
@@ -530,11 +560,30 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Lumos Windows")
-        .run(move |_app, event| {
-            if matches!(event, tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }) {
-                running_for_exit.store(false, Ordering::Relaxed);
-                apply_keep_awake(false);
-            }
-        });
+        .expect("error while building Lumos");
+
+    // macOS lets a window float above other apps' full-screen windows only if it was created while
+    // its app had no Dock icon. So start without one and add it once the overlay is up.
+    #[cfg(target_os = "macos")]
+    app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+    app.run(move |_app, event| {
+        #[cfg(target_os = "macos")]
+        if matches!(event, tauri::RunEvent::Ready) {
+            let handle = _app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                let _ = handle.set_activation_policy(tauri::ActivationPolicy::Regular);
+                if let Some(controls) = handle.get_webview_window("controls") {
+                    let _ = controls.set_focus();
+                }
+            });
+        }
+        if matches!(event, tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }) {
+            running_for_exit.store(false, Ordering::Relaxed);
+            apply_keep_awake(false);
+            #[cfg(not(target_os = "windows"))]
+            host::stop_all();
+        }
+    });
 }
