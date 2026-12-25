@@ -22,8 +22,8 @@ pub fn checked_url(raw: &str) -> Result<Url, String> {
     }
 }
 
-/// Check an installer against the built-in public key. The signature must be made offline with
-/// `tauri signer sign --app-version`, so neither the server nor its admin token can approve a binary,
+/// Check an installer against the built-in public key. The release workflow signs it with
+/// `tauri signer sign --app-version`, so neither the website nor its admin token can approve a binary,
 /// or pass off an old one as an update.
 pub fn verify_update(installer: &[u8], signature: &str, current: &str) -> Result<(), String> {
     verify_with_key(UPDATE_PUBKEY, installer, signature, current)

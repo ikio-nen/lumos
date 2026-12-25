@@ -1694,7 +1694,31 @@ pre.code {
   }
 }
 
-/* Download page file list */
+/* Download page */
+.dl-main {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 36px 20px;
+  text-align: center;
+}
+.dl-main p {
+  margin: 0;
+}
+.dl-button {
+  height: 56px;
+  padding: 0 30px;
+  font-size: 17px;
+}
+.dl-others a {
+  text-decoration: underline;
+}
+.dl-main ~ .card {
+  margin-top: 18px;
+}
+.dl-more summary {
+  cursor: pointer;
+}
 .dl-list {
   list-style: none;
   margin: 0;

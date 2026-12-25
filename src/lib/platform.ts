@@ -23,13 +23,31 @@ export const OS_NAMES: Record<DesktopOs, string> = {
 export const isDesktop = (os: VisitorOs): os is DesktopOs => Object.hasOwn(OS_NAMES, os);
 
 /** Every published file. The first one listed for an OS is its default. */
-export const DOWNLOADS: { name: string; os: DesktopOs; ext: string; fits: string }[] = [
+export const DOWNLOADS: { name: string; os: DesktopOs; ext: string; fits: string; install?: string }[] = [
   { name: "Lumos-Windows-Setup.exe", os: "windows", ext: ".exe", fits: "Windows 10 or 11, 64-bit" },
   { name: "Lumos-macOS.dmg", os: "macos", ext: ".dmg", fits: "macOS 14.6 or newer, Apple Silicon and Intel" },
   { name: "Lumos-Linux.deb", os: "linux", ext: ".deb", fits: "Ubuntu, Debian, Mint, Pop!_OS" },
-  { name: "Lumos-Linux.rpm", os: "linux", ext: ".rpm", fits: "Fedora" },
-  { name: "Lumos-Linux.AppImage", os: "linux", ext: ".AppImage", fits: "Any distro, nothing to install" },
-  { name: "Lumos-Linux.tar.gz", os: "linux", ext: ".tar.gz", fits: "Arch and others, unpack it yourself" },
+  {
+    name: "Lumos-Linux.rpm",
+    os: "linux",
+    ext: ".rpm",
+    fits: "Fedora",
+    install: "sudo dnf install ./Lumos-Linux.rpm",
+  },
+  {
+    name: "Lumos-Linux.AppImage",
+    os: "linux",
+    ext: ".AppImage",
+    fits: "Any distro, nothing to install",
+    install: "chmod +x Lumos-Linux.AppImage && ./Lumos-Linux.AppImage",
+  },
+  {
+    name: "Lumos-Linux.tar.gz",
+    os: "linux",
+    ext: ".tar.gz",
+    fits: "Arch and others, for your user only (needs WebKitGTK 4.1)",
+    install: "tar -xzf Lumos-Linux.tar.gz -C ~/.local --strip-components=1",
+  },
 ];
 
 export const defaultDownload = (os: DesktopOs) => DOWNLOADS.find((d) => d.os === os)!;

@@ -1,11 +1,15 @@
 # Pull requests: test and build on every OS, publish nothing.
-# Tag vX.Y.Z:    the same, then a DRAFT GitHub release. Nothing is public until someone publishes it.
+# Push to main:  test. If the app has a new version (`npm run bump`), also build on every OS and
+#                publish a GitHub release. If anything fails, nothing is published.
+#
+# Releases need two repository secrets: TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+# Their public half is desktop/src-tauri/update-key.pub. Installed Windows apps refuse any other key.
 name: Release
 
 on:
   pull_request:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions:
   contents: read
@@ -17,13 +21,31 @@ concurrency:
 jobs:
   site:
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - name: Tag matches the app version
-        if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")"
+      - name: Is this a new version?
+        id: version
+        if: github.event_name == 'push'
+        env:
+          CAN_SIGN: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+        run: |
+          tag="v$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")"
+          code=0; git ls-remote --exit-code origin "refs/tags/$tag" || code=$?
+          case "$code" in
+            0) echo "$tag is already released, so this push only runs the tests." ;;
+            2) # no such tag
+              if [ "$CAN_SIGN" != true ]; then
+                echo "::error::Can't release $tag: add the secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, then re-run this job."
+                exit 1
+              fi
+              echo "Releasing $tag."
+              echo "release=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
@@ -31,6 +53,7 @@ jobs:
 
   desktop:
     needs: site
+    if: github.event_name == 'pull_request' || needs.site.outputs.release == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -95,9 +118,9 @@ jobs:
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
 
-  draft-release:
-    if: github.ref_type == 'tag'
-    needs: desktop
+  publish:
+    if: needs.site.outputs.release == 'true'
+    needs: [site, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -107,7 +130,18 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
-      - run: node --no-warnings --experimental-strip-types scripts/release-manifest.mjs out
-      - run: gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag --title "Lumos $GITHUB_REF_NAME" --notes-file desktop/RELEASE_NOTES.md
+      - run: npm ci --ignore-scripts
+        working-directory: desktop
+      - run: echo "VERSION=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")" >> "$GITHUB_ENV"
+      - name: Sign the Windows installer
+        run: npx --no-install tauri signer sign --app-version "$VERSION" "$GITHUB_WORKSPACE/out/Lumos-Windows-Setup.exe"
+        working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Check the signature and write latest.json
+        run: node --no-warnings --experimental-strip-types scripts/release-manifest.mjs out
+      # gh uploads every file to a hidden draft first, so visitors never see a half-finished release.
+      - run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Lumos $VERSION" --notes-file desktop/RELEASE_NOTES.md --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

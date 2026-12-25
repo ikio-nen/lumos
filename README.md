@@ -12,7 +12,7 @@ Live site: [https://lumos.745482.xyz](https://lumos.745482.xyz)
 - **7 lyric styles & 16 offline fonts**: `Sing`, `Thread`, `Poster`, `Monolith`, `Stars`, `Stack`, and `Convo` with 9-point placement and zero external font CDN calls. With Font on Auto, Lumos sends the song's title and artist to Apple's iTunes search to pick a font that fits its genre.
 - **Full-screen stage mode (`F11`)**: Clears the screen for lyrics, frosted glass / mirror / halftone / ASCII album art backdrops, guitar chord diagrams, and 10 ambient effects (`Rain`, `Dust`, `Fireflies`, `Snow`, `Starfield`, `Vinyl`, `Film grain`, `Aurora`, `Scan lines`).
 - **First-launch interactive guide**: Walks new users live through Lyrics, Glow, Full screen, and shortcuts (replay anytime via **Quick guide**).
-- **Web portal**: Free email + password sign-in (`/login`) for downloads (`/download`), plus a zero-upload local media player (`/listen`) with optional Spotify sync.
+- **Web portal**: One-click downloads (`/download`, no account needed), plus a zero-upload local media player (`/listen`) with optional Spotify sync.
 
 ## Supported platforms
 

@@ -414,7 +414,7 @@ export function LandingPage({
             A calm rim of colour follows your music, and lyrics light up word by word right on your desktop.
           </p>
           <div className="hero-actions">
-            <button type="button" className="btn btn-primary" onClick={() => navigate("/download")}>
+            <button type="button" className="btn btn-primary" onClick={() => navigate(isDesktop(os) ? `/download?os=${os}&get` : "/download")}>
               {isDesktop(os) ? `Download for ${OS_NAMES[os]}` : "Download"}
             </button>
             <button type="button" className="btn" onClick={() => navigate("/listen")}>
@@ -818,7 +818,7 @@ export function LandingPage({
               key={o}
               type="button"
               className={`btn${o === os ? " btn-primary" : ""}`}
-              onClick={() => navigate(`/download?os=${o}`)}
+              onClick={() => navigate(`/download?os=${o}${os === "mobile" ? "" : "&get"}`)}
             >
               {OS_NAMES[o]}
             </button>

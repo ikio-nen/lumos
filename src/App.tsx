@@ -19,6 +19,7 @@ function normalizePath(pathname: string): Route {
 
 export function navigate(to: string) {
   window.history.pushState({}, "", to);
+  window.scrollTo({ top: 0, behavior: "instant" });
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
@@ -111,7 +112,7 @@ export default function App() {
           {route === "/" && (
             <LandingPage onPalette={setAccent} onPlayingChange={setIntense} />
           )}
-          {route === "/download" && <DownloadPage user={user} />}
+          {route === "/download" && <DownloadPage />}
           {route === "/login" && <LoginPage user={user} onAuth={setUser} />}
           {route === "/listen" && (
             <ListenPage
