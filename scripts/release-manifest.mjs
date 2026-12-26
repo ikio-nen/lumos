@@ -21,6 +21,6 @@ const files = RELEASE_FILES.map((name) => {
   const bytes = readFileSync(`${dir}/${name}`);
   return { name, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
 });
-const manifest = { version, notes: read("desktop/RELEASE_NOTES.md").trim(), files };
+const manifest = { version, notes: "", files };
 writeFileSync(`${dir}/latest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(manifest);
+console.log(`Wrote latest.json for ${version} (${files.length} files).`);

@@ -122,7 +122,7 @@ function withRelease(cfg: AppConfig, release: Release | null | undefined): AppCo
     installerFilename: installer.name,
     installerSha256: installer.sha256,
     installerSizeBytes: installer.size,
-    releaseNotes: release.notes,
+    releaseNotes: "",
   };
 }
 
@@ -266,7 +266,7 @@ async function handlePublicConfig(env: Env): Promise<Response> {
     installerFilename: cfg.installerFilename,
     installerSha256: cfg.installerSha256,
     installerSizeBytes: cfg.installerSizeBytes,
-    releaseNotes: cfg.releaseNotes,
+    releaseNotes: "",
     maintenanceMode: cfg.maintenanceMode,
     // null: GitHub could not be read, so the site keeps its direct links. []: nothing is published.
     downloads: release === undefined ? null : (release?.files ?? []),
@@ -379,7 +379,7 @@ async function handleVerifyToken(req: Request, env: Env): Promise<Response> {
         sha256: cfg.installerSha256,
         signature: cfg.installerSignature,
         sizeBytes: cfg.installerSizeBytes,
-        releaseNotes: cfg.releaseNotes,
+        releaseNotes: "",
       },
       downloadUrl: url,
       expiresAt: exp * 1000,

@@ -125,7 +125,7 @@ export function SettingsPanel({
       </Group>
 
       <Group title="Updates">
-        <Row label={<span role="status">{updateText}</span>} hint={updates.message ?? (updates.available ? updates.notes : null)}>
+        <Row label={<span role="status">{updateText}</span>} hint={updates.message}>
           {updates.available ? (
             <Button kind="primary" disabled={updates.busy !== null} onClick={() => void updates.install()}>
               {PLATFORM === "windows" ? "Download and install" : "Get the update"}

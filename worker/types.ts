@@ -52,8 +52,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   installerSha256: "",
   installerSignature: "",
   installerSizeBytes: null,
-  releaseNotes:
-    "Initial Tauri 2 Windows release: SMTC now-playing (Spotify/Chrome/VLC), WASAPI loopback glow pulse, LRCLIB word-by-word lyrics, transparent click-through overlay, local media drag/drop.",
+  releaseNotes: "",
   maintenanceMode: false,
   updatedAt: 0,
 };

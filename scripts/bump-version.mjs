@@ -33,31 +33,8 @@ const edits = [
   return [file, text.replace(version, `$1${next}`)];
 });
 
-try {
-  run("git", "fetch", "--quiet", "--tags"); // GitHub makes the release tags
-} catch {
-  console.warn("Could not fetch tags, so check that the notes below only cover new changes.");
-}
-let range = "HEAD";
-try {
-  range = `${run("git", "describe", "--tags", "--abbrev=0", "--match", "v*").trim()}..HEAD`;
-} catch {
-  // No release yet: use the whole history.
-}
-const changes = run("git", "log", "--format=%s", range)
-  .split("\n")
-  .map((subject) => subject.match(/^(?:feat|fix)(?:\([^)]*\))?!?: (.+)/)?.[1])
-  .filter(Boolean)
-  .map((text) => `${text[0].toUpperCase()}${text.slice(1).replace(/\.$/, "")}.`);
-const notes = [...new Set(changes)].join("\n") || "Small fixes and improvements.";
-
 run("npm", "version", next, "--no-git-tag-version");
 for (const [file, text] of edits) writeFileSync(desktop + file, text);
-writeFileSync(`${desktop}RELEASE_NOTES.md`, `${notes}\n`);
+writeFileSync(`${desktop}RELEASE_NOTES.md`, "");
 
-console.log(`${old} -> ${next}
-
-desktop/RELEASE_NOTES.md, shown to users (edit it if you like):
-${notes}
-
-Commit and push to main to release it.`);
+console.log(`${old} -> ${next}\nCommit and push to main to release it.`);
