@@ -67,6 +67,7 @@ export function DownloadPage() {
   // undefined while loading, null when our API is down. The links work without it.
   const [cfg, setCfg] = useState<PublicConfig | null>();
   const [started, setStarted] = useState(false);
+  const [copiedSha, setCopiedSha] = useState<string | null>(null);
   const [os, setOs] = useState<VisitorOs>(() => {
     const picked = new URLSearchParams(window.location.search).get("os") as VisitorOs | null;
     return picked && isDesktop(picked) ? picked : visitorOs();
@@ -181,7 +182,23 @@ export function DownloadPage() {
                   </strong>
                   <span>{d.fits}</span>
                   {d.install && <code className="mono dl-sha">{d.install}</code>}
-                  {f && <span className="mono dl-sha">SHA-256 {f.sha256}</span>}
+                  {f && (
+                    <span className="mono dl-sha">
+                      SHA-256 {f.sha256.slice(0, 16)}…{" "}
+                      <button
+                        type="button"
+                        className="btn-link"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(f.sha256).then(() => {
+                            setCopiedSha(d.name);
+                            window.setTimeout(() => setCopiedSha((c) => (c === d.name ? null : c)), 1800);
+                          });
+                        }}
+                      >
+                        {copiedSha === d.name ? "Copied" : "Copy"}
+                      </button>
+                    </span>
+                  )}
                 </div>
                 <span className="mono dl-meta">{f && fmtBytes(f.size)}</span>
                 <a className="btn btn-sm" href={href(d.name)} aria-label={`Download ${d.name}`}>

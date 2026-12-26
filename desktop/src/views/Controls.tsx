@@ -174,7 +174,7 @@ export function ControlsView() {
         <div className={`controls${view.reduceMotion ? " still" : ""}`} style={theme}>
           <aside className="side">
             <div className="side-brand">
-              <i aria-hidden="true" />
+              <img src="/icon.svg" className="side-logo" alt="" />
               <span>
                 Lumos <em>{OS_TEXT.name}</em>
               </span>

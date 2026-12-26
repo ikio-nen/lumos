@@ -212,6 +212,12 @@ export function LandingPage({
 
   // FAQ accordion state
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [showAllFonts, setShowAllFonts] = useState(false);
+
+  const FEATURED_FONTS: FontPack[] = ["calm", "poster", "serif", "mono", "round", "grotesk"];
+  const visibleFonts = showAllFonts
+    ? FONT_PACKS
+    : FONT_PACKS.filter((fp) => FEATURED_FONTS.includes(fp.id) || fp.id === fontPack);
 
   const demoRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -441,7 +447,7 @@ export function LandingPage({
               ))}
             </div>
             <div className="mood-strip" role="group" aria-label="Lyric fonts">
-              {FONT_PACKS.map((fp) => (
+              {visibleFonts.map((fp) => (
                 <button
                   key={fp.id}
                   type="button"
@@ -452,6 +458,14 @@ export function LandingPage({
                   {fp.label}
                 </button>
               ))}
+              <button
+                type="button"
+                className="mood-chip font-chip font-more-chip"
+                onClick={() => setShowAllFonts((v) => !v)}
+                aria-expanded={showAllFonts}
+              >
+                {showAllFonts ? "Less" : `+${FONT_PACKS.length - visibleFonts.length} fonts`}
+              </button>
             </div>
             <div className="mood-strip" role="group" aria-label="Lyric styles">
               {LYRIC_STYLES.map((st) => (
@@ -699,8 +713,8 @@ export function LandingPage({
       {/* 4. Three of the seven lyric styles */}
       <section className="section-block">
         <div className="section-head" data-reveal="true">
-          <h2>Seven ways to read the song</h2>
-          <p>Three of them are below. The app also has Monolith, Stars, Stack and Convo.</p>
+          <h2>Fourteen ways to read the song</h2>
+          <p>Three of them are below. The app also includes Flash, Neon, Vinyl, Scroll, Cutout, Film, Drop, Monolith, Stars, Stack and Convo.</p>
         </div>
         <div className="grid-3">
           <div className="card style-tile" data-reveal="true" style={{ "--reveal-delay": "0ms" } as CSSProperties}>

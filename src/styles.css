@@ -337,9 +337,11 @@ input[type="checkbox"] {
   transition: background 220ms ease, border-color 220ms ease, backdrop-filter 220ms ease;
 }
 .nav-sticky.is-scrolled {
-  background: rgba(8, 8, 10, 0.76);
-  backdrop-filter: blur(16px);
-  border-bottom-color: var(--line);
+  background: rgba(8, 8, 12, 0.86);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
 }
 
 .nav {
@@ -359,12 +361,18 @@ input[type="checkbox"] {
   letter-spacing: -0.03em;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
 }
 .brand img {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent-1) 35%, transparent);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.brand:hover img {
+  transform: scale(1.06);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--accent-1) 55%, transparent);
 }
 
 .nav-links {
@@ -825,6 +833,14 @@ pre.code {
 .font-chip {
   height: 32px;
   padding: 0 10px;
+}
+.font-more-chip {
+  border-style: dashed;
+  color: var(--dim);
+}
+.font-more-chip:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
 /* Font packs inside live demo & style tiles */
 .fp-calm { font-family: "Manrope", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", sans-serif; font-weight: 600; letter-spacing: -0.028em; }

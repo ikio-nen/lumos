@@ -174,7 +174,7 @@ export function SongPanel({
         hint={
           linkFailed
             ? `Couldn't open your browser. Go to ${settings.portalUrl}`
-            : "Optional. Songs you play in Spotify already work. Connecting shows your recently played songs on the Lumos website. You need the access token sent to your email."
+            : "Optional. Songs you play in Spotify already work. Connecting lets you view recently played tracks on the Lumos website."
         }
         action={
           <Button

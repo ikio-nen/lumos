@@ -85,6 +85,13 @@
   font-size: 18px;
   line-height: 1;
 }
+.side-brand .side-logo {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 7px;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c-a) 38%, transparent);
+}
 .side-brand i {
   width: 14px;
   height: 14px;
@@ -97,28 +104,40 @@
   margin-bottom: auto;
 }
 .side nav button {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   height: 36px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: none;
   color: var(--soft);
   font: inherit;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: background var(--ease), color var(--ease);
+  transition: background var(--ease), color var(--ease), box-shadow var(--ease);
 }
 .side nav button:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.055);
   color: var(--ink);
 }
 .side nav button[aria-current] {
-  background: var(--raise-2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.05));
   color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.side nav button[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, var(--c-a), var(--c-b));
 }
 .side nav button[aria-current] svg {
   color: var(--accent);
