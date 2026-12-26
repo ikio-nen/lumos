@@ -277,9 +277,9 @@ function Vinyl({ lines, index, sung, title, artist, art, playing }: LyricProps) 
       <div className="vy-words">
         <div className="vy-badge" aria-hidden="true">
           <span className={`vy-dot${playing ? " on" : ""}`} />
-          <span>33⅓ RPM</span>
+          <span>33.3 RPM</span>
           <span className="vy-sep">·</span>
-          <span className="vy-badge-meta">{cleanTitle}{cleanArtist ? ` — ${cleanArtist}` : ""}</span>
+          <span className="vy-badge-meta">{cleanTitle}{cleanArtist ? ` - ${cleanArtist}` : ""}</span>
         </div>
         <p className="vy-prev" key={`p${index}`}>{prev?.text}</p>
         <p className="vy-cur" key={`c${index}`}>{index < 0 ? <span className="vw past">{cleanTitle}</span> : cur?.text ? <Words gs={groupsOf(cur)} sung={sung} cls="vw" /> : <Dots />}</p>
@@ -375,7 +375,7 @@ function Film({ lines, index, sung, title, artist, art, colors, now }: LyricProp
     <div className="fm">
       <div className="fm-plate" style={art ? { backgroundImage: `url("${art}")` } : { background: `linear-gradient(120deg, ${colors.join(", ")})` }} />
       <div className="fm-grain" />
-      <div className="fm-bar top"><span ref={tc}>00:00:00:00</span><span>{title}{artist ? ` — ${artist}` : ""}</span></div>
+      <div className="fm-bar top"><span ref={tc}>00:00:00:00</span><span>{title}{artist ? ` - ${artist}` : ""}</span></div>
       <div className="fm-bar bot" />
       {index < 0 ? (
         <div className="fm-title" key="t"><small>a song by {artist || "someone"}</small><h2>{title}</h2></div>

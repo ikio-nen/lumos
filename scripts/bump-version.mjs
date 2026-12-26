@@ -35,6 +35,5 @@ const edits = [
 
 run("npm", "version", next, "--no-git-tag-version");
 for (const [file, text] of edits) writeFileSync(desktop + file, text);
-writeFileSync(`${desktop}RELEASE_NOTES.md`, "");
 
 console.log(`${old} -> ${next}\nCommit and push to main to release it.`);

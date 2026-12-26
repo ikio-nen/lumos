@@ -73,6 +73,6 @@ unset password
 
 read -rp "Publish Lumos $version to everyone? [y/N] " answer
 [[ "$answer" = [yY]* ]] || die "Not published. Run this again when you're ready."
-gh release create "v$version" "$out"/* -R "$repo" --target "$sha" --title "Lumos $version" --notes ""
+gh release create "v$version" "$out"/* -R "$repo" --target "$sha" --title "Lumos $version" --notes-file "$src/desktop/RELEASE_NOTES.md"
 git worktree remove --force "$src"
 echo "Published. The website shows it within about five minutes."
