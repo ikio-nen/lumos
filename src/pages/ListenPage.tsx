@@ -23,6 +23,8 @@ import {
   type Line,
 } from "@/lib/lrc";
 import { hex, paletteFrom, PRESETS } from "@/lib/palette";
+import { Lyrics as BacklitLyrics, STYLES as BACKLIT_STYLES, Swatch, type StyleId as LyricStyle } from "../components/BacklitLyrics";
+import "../backlit-lyrics.css";
 
 type SpotifyStatus = {
   configured: boolean;
@@ -46,7 +48,6 @@ type AlbumItem = { id: string; name: string; artist: string; totalTracks: number
 type PlaylistItem = { id: string; name: string; totalTracks: number; art: string | null; url: string | null };
 type LibraryTab = "recent" | "liked" | "albums" | "playlists";
 
-type LyricStyle = "thread" | "sing" | "poster" | "flash" | "neon" | "vinyl";
 type BackdropMode = "auto" | "dark" | "haze";
 type GlowPreset = "thin" | "medium" | "thick";
 type AlignMode = "left" | "center";
@@ -73,15 +74,10 @@ const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
 const LEAD = 0.12;
 const DEFAULT_PALETTE = ["#ff2fb3", "#8f3dff", "#ff5a7a"];
 
-const STYLE_ORDER: LyricStyle[] = ["thread", "sing", "poster", "flash", "neon", "vinyl"];
-const STYLE_META: Record<LyricStyle, { label: string; hint: string }> = {
-  thread: { label: "Thread", hint: "Grouped 2-and-2 bubbles" },
-  sing: { label: "Sing", hint: "Big line, word by word" },
-  poster: { label: "Poster", hint: "Bold stacked display type" },
-  flash: { label: "Flash", hint: "Single-word kinetic pop" },
-  neon: { label: "Neon", hint: "Glowing glass tube script" },
-  vinyl: { label: "Vinyl", hint: "Spinning record + lyrics" },
-};
+const STYLE_ORDER: LyricStyle[] = BACKLIT_STYLES.map((s) => s.id);
+const STYLE_META = Object.fromEntries(
+  BACKLIT_STYLES.map((s) => [s.id, { label: s.name, hint: s.line }]),
+) as Record<LyricStyle, { label: string; hint: string }>;
 
 const GLOW_THICKNESS: Record<GlowPreset, number> = {
   thin: 10,
@@ -351,58 +347,9 @@ function Dots() {
 }
 
 function StyleMiniPreview({ id }: { id: LyricStyle }) {
-  if (id === "thread") {
-    return (
-      <div className="wl-mini wl-mini-thread" aria-hidden="true">
-        <span className="wl-mb is-l" />
-        <span className="wl-mb is-l short" />
-        <span className="wl-mb is-r" />
-        <span className="wl-mb is-r med" />
-      </div>
-    );
-  }
-  if (id === "sing") {
-    return (
-      <div className="wl-mini wl-mini-sing" aria-hidden="true">
-        <span className="wl-ms-line">
-          <b>hold</b> <em>this</em> light
-        </span>
-        <span className="wl-ms-next">till it blooms</span>
-      </div>
-    );
-  }
-  if (id === "poster") {
-    return (
-      <div className="wl-mini wl-mini-poster" aria-hidden="true">
-        <span>SLOW</span>
-        <span className="accent">LIGHTS</span>
-        <span>DRIFT</span>
-      </div>
-    );
-  }
-  if (id === "flash") {
-    return (
-      <div className="wl-mini wl-mini-flash" aria-hidden="true">
-        <span>GLOW</span>
-      </div>
-    );
-  }
-  if (id === "neon") {
-    return (
-      <div className="wl-mini wl-mini-neon" aria-hidden="true">
-        <span>neon</span>
-      </div>
-    );
-  }
   return (
-    <div className="wl-mini wl-mini-vinyl" aria-hidden="true">
-      <span className="wl-mv-disc">
-        <i />
-      </span>
-      <span className="wl-mv-lines">
-        <b />
-        <em />
-      </span>
+    <div className="wl-mini wl-mini-backlit" aria-hidden="true">
+      <Swatch id={id} />
     </div>
   );
 }
@@ -1136,6 +1083,12 @@ export function ListenPage({
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         nudgeSync(0.5);
+      } else if (/^[0-9]$/.test(e.key)) {
+        const idx = e.key === "0" ? 9 : Number(e.key) - 1;
+        if (STYLE_ORDER[idx]) {
+          e.preventDefault();
+          updatePref("style", STYLE_ORDER[idx]);
+        }
       } else if (e.key === "Escape") {
         setPanel((p) => (p !== null ? null : p));
       }
@@ -1161,8 +1114,16 @@ export function ListenPage({
 
   const glowA = activeColors[0] ?? DEFAULT_PALETTE[0];
   const glowB = activeColors[1] ?? glowA;
-  const glowC = activeColors[2] ?? "#f3eef8";
-  const glowStops = [...activeColors, activeColors[0] ?? glowA].join(", ");
+  const glowC = activeColors[2] ?? glowA;
+  const isPale = (col: string) => {
+    const clean = col.replace("#", "").trim();
+    const full = clean.length === 3 ? clean.split("").map((ch) => ch + ch).join("") : clean;
+    if (!/^[0-9a-fA-F]{6}$/.test(full)) return false;
+    const r = parseInt(full.slice(0, 2), 16), g = parseInt(full.slice(2, 4), 16), bl = parseInt(full.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * bl) / 255 > 0.78;
+  };
+  const ringColors = activeColors.filter((c, i) => i < 2 || !isPale(c));
+  const glowStops = [...ringColors, ringColors[0] ?? glowA].join(", ");
   const glowThickness = GLOW_THICKNESS[prefs.glowPreset];
   const showHaze = prefs.backdropMode === "haze" || (prefs.backdropMode === "auto" && Boolean(coverArt));
 
@@ -1170,278 +1131,38 @@ export function ListenPage({
     "--glow-a": glowA,
     "--glow-b": glowB,
     "--glow-c": glowC,
+    "--c0": glowA,
+    "--c1": glowB,
+    "--on-c0": "#ffffff",
+    "--ls": String(prefs.lyricScale),
     "--grad": `conic-gradient(from var(--spin), ${glowStops})`,
     "--th": `${glowThickness}px`,
     "--pow": String(prefs.brightness),
     "--lyric-scale": String(prefs.lyricScale),
   } as CSSProperties;
 
-  const curLine = curIdx >= 0 ? lines[curIdx] : null;
-  const prevLine = curIdx > 0 ? lines[curIdx - 1] : null;
-  const nextLine = curIdx >= 0 ? lines[curIdx + 1] : lines[0] ?? null;
   const progressPct = dur > 0 ? Math.max(0, Math.min(1, pos / dur)) : 0;
 
-  // Build grouped 2-and-2 thread slice (up to 6 visible lines, skipping empty gaps except active)
-  const threadItems = useMemo(() => {
-    if (curIdx < 0 || !lines.length) return [];
-    const shown: { idx: number; line: Line; age: number; isRight: boolean }[] = [];
-    for (let i = curIdx; i >= 0 && shown.length < 6; i--) {
-      if (lines[i].text || i === curIdx) {
-        shown.push({
-          idx: i,
-          line: lines[i],
-          age: shown.length,
-          isRight: i % 4 >= 2,
-        });
-      }
-    }
-    return shown.reverse();
-  }, [lines, curIdx]);
-
-  const renderLyrics = () => {
+  const renderBacklitLyrics = () => {
     if (prefs.lyricsHidden || !lines.length) return null;
-
-    if (curIdx < 0) {
-      return (
-        <div className={`wl-lyric-wrap is-${prefs.align}`}>
-          <div className="wl-waiting">
-            <Dots />
-            {nextLine?.text && <div className="wl-waiting-next">{nextLine.text}</div>}
-          </div>
-        </div>
-      );
-    }
-
-    if (effectiveStyle === "thread") {
-      return (
-        <div className={`wl-lyric-wrap is-${prefs.align}`} key="style-thread">
-          <div className={`wl-thread is-${prefs.align}`}>
-            {threadItems.map((item, posInList) => {
-              const prev = threadItems[posInList - 1];
-              const next = threadItems[posInList + 1];
-              const samePrev = prev && prev.isRight === item.isRight;
-              const sameNext = next && next.isRight === item.isRight;
-              const words = item.line.words ?? [];
-              const k = words.length ? Math.max(1, Math.min(words.length, sung)) : 0;
-              return (
-                <div
-                  key={`${item.idx}-${item.line.t}`}
-                  className={[
-                    "wl-trow",
-                    item.isRight ? "is-right" : "is-left",
-                    samePrev ? "tight-top" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  data-age={item.age}
-                >
-                  <div
-                    className={[
-                      "wl-bubble",
-                      item.isRight ? "is-right" : "is-left",
-                      item.age === 0 ? "is-now" : "",
-                      samePrev ? "g-prev" : "",
-                      sameNext ? "g-next" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                  >
-                    {!item.line.text ? (
-                      <Dots />
-                    ) : item.age === 0 && words.length ? (
-                      words.slice(0, k).map((w, wi) => (
-                        <span key={wi} className={`wl-bw-pop${wi === k - 1 ? " is-new" : ""}`}>
-                          {w.text}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="wl-bt">{item.line.text}</span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-            <div className={`wl-thread-chip${prefs.align === "center" ? " is-center" : ""}`}>
-              {coverArt ? (
-                <img src={coverArt} alt="" className="wl-chip-art" />
-              ) : (
-                <span className="wl-chip-dot" />
-              )}
-              <span className="wl-chip-text">
-                {title}
-                {artist ? ` — ${artist}` : ""}
-              </span>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (effectiveStyle === "sing") {
-      const words = curLine?.words ?? [];
-      return (
-        <div className={`wl-lyric-wrap is-${prefs.align}`} key="style-sing">
-          <div className={`wl-sing is-${prefs.align}`}>
-            <div className="wl-sing-line" key={curIdx}>
-              {!curLine?.text ? (
-                <Dots />
-              ) : words.length ? (
-                words.map((w, i) => (
-                  <span key={i} className={`wl-sw${i < sung ? " is-sung" : ""}`}>
-                    {w.text}
-                  </span>
-                ))
-              ) : (
-                curLine.text
-              )}
-            </div>
-            {nextLine?.text && (
-              <div className="wl-sing-next" key={`n-${curIdx}`}>
-                {nextLine.text}
-              </div>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    if (effectiveStyle === "poster") {
-      const words = curLine?.words ?? [];
-      return (
-        <div className={`wl-lyric-wrap is-${prefs.align}`} key="style-poster">
-          <div className={`wl-poster is-${prefs.align}`}>
-            <div className="wl-poster-rule">
-              <span>{title}</span>
-              {artist && <span>{artist}</span>}
-            </div>
-            {prevLine?.text && <div className="wl-poster-prev">{prevLine.text}</div>}
-            <div className="wl-poster-main" key={curIdx}>
-              {!curLine?.text ? (
-                <Dots />
-              ) : words.length ? (
-                words.map((w, i) => (
-                  <span
-                    key={i}
-                    className={`wl-pw${i < sung ? " is-sung" : ""}${i === sung - 1 ? " is-now" : ""}`}
-                  >
-                    {w.text.trim()}
-                  </span>
-                ))
-              ) : (
-                curLine.text
-              )}
-            </div>
-            {nextLine?.text && <div className="wl-poster-next">{nextLine.text}</div>}
-          </div>
-        </div>
-      );
-    }
-
-    if (effectiveStyle === "flash") {
-      const words = curLine?.words ?? [];
-      const activeIdx = words.length ? Math.max(0, Math.min(words.length - 1, sung - 1)) : 0;
-      const wordText = words.length ? words[activeIdx]?.text.trim() : curLine?.text ?? "";
-      const tone = (curIdx + activeIdx) % 3;
-      return (
-        <div className={`wl-lyric-wrap is-${prefs.align}`} key="style-flash">
-          <div className={`wl-flash is-${prefs.align}`}>
-            {!curLine?.text ? (
-              <Dots />
-            ) : (
-              <>
-                <div
-                  key={`${curIdx}-${activeIdx}`}
-                  className={`wl-flash-word tone-${tone}`}
-                >
-                  {wordText || "···"}
-                </div>
-                <div className="wl-flash-context">
-                  {words.length
-                    ? words.map((w, i) => (
-                        <span key={i} className={i < sung ? "is-lit" : ""}>
-                          {w.text}
-                        </span>
-                      ))
-                    : curLine.text}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    if (effectiveStyle === "neon") {
-      const words = curLine?.words ?? [];
-      return (
-        <div className={`wl-lyric-wrap is-${prefs.align}`} key="style-neon">
-          <div className={`wl-neon is-${prefs.align}`}>
-            <div className="wl-neon-wash" aria-hidden="true" />
-            {prevLine?.text && <div className="wl-neon-ghost">{prevLine.text}</div>}
-            <div className="wl-neon-main" key={curIdx}>
-              {!curLine?.text ? (
-                <Dots />
-              ) : words.length ? (
-                words.map((w, i) => (
-                  <span
-                    key={i}
-                    className={`wl-nw${i < sung ? " is-lit" : ""}${i === sung - 1 ? " is-hot" : ""}`}
-                  >
-                    {w.text}
-                  </span>
-                ))
-              ) : (
-                <span className="wl-nw is-lit">{curLine.text}</span>
-              )}
-            </div>
-            {nextLine?.text && <div className="wl-neon-next">{nextLine.text}</div>}
-          </div>
-        </div>
-      );
-    }
-
-    // Vinyl: spinning record alongside crisp lyrics
-    const words = curLine?.words ?? [];
     return (
-      <div className="wl-lyric-wrap is-vinyl" key="style-vinyl">
-        <div className={`wl-vinyl${prefs.align === "left" ? " is-left" : ""}`}>
-          <div className="wl-disc-wrap" aria-hidden="true">
-            <div className={`wl-disc${playing && !reduceMotion ? " is-spinning" : ""}`}>
-              <div className="wl-disc-sheen" />
-              <div className="wl-disc-label">
-                {coverArt ? (
-                  <img src={coverArt} alt="" />
-                ) : (
-                  <div className="wl-disc-label-grad">
-                    <span>{(title || "Lumos").slice(0, 18)}</span>
-                  </div>
-                )}
-                <i className="wl-disc-hole" />
-              </div>
-            </div>
-          </div>
-          <div className={`wl-vinyl-lyrics is-${prefs.align}`}>
-            <div className="wl-vinyl-meta">
-              {title}
-              {artist ? ` · ${artist}` : ""}
-            </div>
-            {prevLine?.text && <div className="wl-vinyl-prev">{prevLine.text}</div>}
-            <div className="wl-vinyl-cur" key={curIdx}>
-              {!curLine?.text ? (
-                <Dots />
-              ) : words.length ? (
-                words.map((w, i) => (
-                  <span key={i} className={`wl-sw${i < sung ? " is-sung" : ""}`}>
-                    {w.text}
-                  </span>
-                ))
-              ) : (
-                curLine.text
-              )}
-            </div>
-            {nextLine?.text && <div className="wl-vinyl-next">{nextLine.text}</div>}
-          </div>
-        </div>
+      <div className="backlit-host wl-backlit-host">
+        <BacklitLyrics
+          style={effectiveStyle}
+          lines={lines}
+          index={curIdx}
+          sung={sung}
+          colors={[glowA, glowB, "#ffffff"]}
+          art={coverArt}
+          title={title || "Lumos"}
+          artist={artist || ""}
+          playing={playing}
+          align={prefs.align}
+          now={() => pos}
+          onSeek={(i) => {
+            if (lines[i]) seekTo(lines[i].t);
+          }}
+        />
       </div>
     );
   };
@@ -1548,7 +1269,7 @@ export function ListenPage({
             <h1>Drop a song into the dark room.</h1>
             <p>
               MP3, M4A, FLAC, WAV, OGG or MP4 with an optional .lrc file — stays right in your
-              browser. Or follow Spotify and try all six lyric styles.
+              browser. Or follow Spotify and try all ten lyric styles.
             </p>
             <div className="wl-empty-actions">
               <label className="btn btn-primary wl-file-cta">
@@ -1590,7 +1311,7 @@ export function ListenPage({
         ) : prefs.lyricsHidden ? (
           <div className="wl-light-only-note">Light only — lyrics hidden</div>
         ) : lines.length ? (
-          renderLyrics()
+          renderBacklitLyrics()
         ) : (
           <div className="wl-empty wl-empty-compact">
             <div className="wl-empty-eyebrow">{title}</div>
