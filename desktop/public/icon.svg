@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c084fc" />
+      <stop offset="48%" stop-color="#f472b6" />
+      <stop offset="100%" stop-color="#fb923c" />
+    </linearGradient>
+    <linearGradient id="halo" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.8" />
+      <stop offset="52%" stop-color="#a855f7" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#fb923c" stop-opacity="0.85" />
+    </linearGradient>
+    <radialGradient id="core" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f5d0fe" stop-opacity="0.55" />
+      <stop offset="45%" stop-color="#a855f7" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#09090d" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="spark" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#f3e8ff" />
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" />
+    </filter>
+    <filter id="sparkGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="1.8" />
+    </filter>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#09090d" />
+  <circle cx="32" cy="32" r="26" fill="url(#core)" />
+  <rect x="5" y="5" width="54" height="54" rx="13.5" fill="none" stroke="url(#halo)" stroke-width="4.2" filter="url(#glow)" opacity="0.85" />
+  <rect x="4.5" y="4.5" width="55" height="55" rx="14" fill="none" stroke="url(#rim)" stroke-width="2.2" />
+  <rect x="7" y="7" width="50" height="50" rx="12" fill="none" stroke="#ffffff" stroke-width="0.6" opacity="0.12" />
+  <path d="M32 15 C33.5 26 38 30.5 49 32 C38 33.5 33.5 38 32 49 C30.5 38 26 33.5 15 32 C26 30.5 30.5 26 32 15 Z" fill="#e879f9" opacity="0.5" filter="url(#sparkGlow)" />
+  <path d="M32 16 C33.6 26.2 37.8 30.4 48 32 C37.8 33.6 33.6 37.8 32 48 C30.4 37.8 26.2 33.6 16 32 C26.2 30.4 30.4 26.2 32 16 Z" fill="url(#spark)" />
+  <circle cx="43.5" cy="20.5" r="2.2" fill="#7dd3fc" />
+</svg>
