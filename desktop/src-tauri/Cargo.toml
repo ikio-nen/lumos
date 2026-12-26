@@ -1,6 +1,6 @@
 [package]
 name = "lumos-windows"
-version = "0.3.2"
+version = "0.3.3"
 description = "Lumos — transparent fullscreen edge glow and word-by-word lyrics overlay"
 authors = ["backlit contributors"]
 license = "MIT"
