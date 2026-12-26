@@ -245,8 +245,8 @@ input[type="checkbox"] {
 .ar-wash {
   position: absolute;
   pointer-events: none;
-  filter: blur(18px);
-  opacity: 0.28;
+  filter: blur(22px);
+  opacity: 0.22;
 }
 .ar-t {
   top: 0; left: 0; right: 0; height: 96px;
@@ -896,8 +896,9 @@ pre.code {
   aspect-ratio: 16 / 10;
   border-radius: 22px;
   overflow: hidden;
-  background: radial-gradient(110% 90% at 50% 42%, #191522 0%, #09090d 60%, #050507 100%);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+  background: #050506;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
   display: flex;
   flex-direction: column;
   justify-content: space-between;

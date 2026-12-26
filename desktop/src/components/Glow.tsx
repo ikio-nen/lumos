@@ -42,8 +42,21 @@ export function Glow({
   const c = colors.length ? colors : ["#ff2fb3", "#8f3dff", "#ff5a7a"];
   const a = c[0];
   const b = c[1] ?? c[0];
-  const rim = c[2] ?? "#f3eef8";
-  const stops = [...c, c[0]].join(", ");
+  const rim = c[2] ?? a;
+  // Keep the conic ring pure & saturated like backlit — skip near-white rim tints that wash out dark edges.
+  const isPaleTint = (hex: string) => {
+    const clean = hex.replace("#", "").trim();
+    const full = clean.length === 3 ? clean.split("").map((ch) => ch + ch).join("") : clean;
+    if (!/^[0-9a-fA-F]{6}$/.test(full)) return false;
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const bl = parseInt(full.slice(4, 6), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * bl) / 255;
+    const sat = (Math.max(r, g, bl) - Math.min(r, g, bl)) / Math.max(1, Math.max(r, g, bl));
+    return lum > 0.78 && sat < 0.35;
+  };
+  const ringColors = c.filter((col, i) => i < 2 || !isPaleTint(col));
+  const stops = [...ringColors, ringColors[0]].join(", ");
 
   const topCol = edgeColors?.[0] ?? a;
   const bottomCol = edgeColors?.[1] ?? b;
@@ -80,7 +93,7 @@ export function Glow({
 
   const animate = !lowGpu && !reduceMotion;
 
-  // Flagship lightweight Backlit mode: GPU-composited masked layers (halo, bloom, soft, edge).
+  // Flagship clean Backlit mode: 3 GPU-composited masked layers (bloom, soft, edge) — zero muddy inner halo box.
   if (isBacklit) {
     return (
       <div
@@ -91,14 +104,9 @@ export function Glow({
         aria-hidden="true"
       >
         {!lowGpu && (
-          <>
-            <div className="bl-layer bl-halo">
-              <div className="bl-ring" />
-            </div>
-            <div className="bl-layer bl-bloom">
-              <div className="bl-ring" />
-            </div>
-          </>
+          <div className="bl-layer bl-bloom">
+            <div className="bl-ring" />
+          </div>
         )}
         <div className="bl-layer bl-soft">
           <div className="bl-ring" />

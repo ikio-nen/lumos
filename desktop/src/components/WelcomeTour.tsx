@@ -26,7 +26,7 @@ const STEPS: {
   },
   {
     title: "2. Choose your lighting",
-    body: "Backlit gives you the signature smooth 4-layer spinning ring that breathes with the beat. Try Aurora, Pulse, or Edges for extra movement.",
+    body: "Backlit gives you the signature smooth 3-layer spinning ring that breathes with the beat. Try Aurora, Pulse, or Edges for extra movement.",
     tip: "Leave Colour on Album cover so the light shifts with every track automatically.",
     section: "glow",
   },

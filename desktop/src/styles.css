@@ -374,8 +374,11 @@ body,
   100% { transform: translate(-88vw, 24vh) scale(1.18); }
 }
 
-/* Flagship multi-layer Backlit spinning ring (halo, bloom, soft, edge) — pure GPU opacity/transform, zero layout thrash.
-   Derived from MIT VedSoni-dev/backlit. */
+/* Flagship 3-layer Backlit spinning ring (bloom, soft, edge) matching backlit's pure obsidian clarity.
+   Pure GPU opacity/transform only, static padding, zero muddy inner seam. Derived from MIT VedSoni-dev/backlit. */
+.glow-backlit {
+  overflow: hidden;
+}
 .glow-backlit.is-rotating {
   animation: glow-orbit var(--glow-speed, 16s) linear infinite;
 }
@@ -384,7 +387,7 @@ body,
   inset: 0;
   pointer-events: none;
   transform: translateZ(0);
-  will-change: opacity, transform;
+  will-change: opacity;
 }
 .bl-ring {
   position: absolute;
@@ -394,37 +397,29 @@ body,
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-.bl-halo {
-  filter: blur(calc(var(--th, 18px) * 4.2));
-  opacity: calc((0.12 + var(--bass, 0.22) * 0.28 + var(--beat, 0) * 0.34 * var(--beat-gain, 1)) * var(--pow, 0.85));
-  transition: opacity 110ms linear;
-}
-.bl-halo .bl-ring {
-  padding: calc(var(--th, 18px) * 3.1);
-}
 .bl-bloom {
-  filter: blur(calc(var(--th, 18px) * 2.2));
-  opacity: calc((0.20 + var(--bass, 0.22) * 0.44 + var(--beat, 0) * 0.48 * var(--beat-gain, 1)) * var(--pow, 0.85));
+  filter: blur(calc(var(--th, 14px) * 2.2));
+  opacity: calc((0.26 + var(--bass, 0.22) * 0.36 + var(--beat, 0) * 0.36 * var(--beat-gain, 1)) * var(--pow, 0.85));
   transition: opacity 85ms linear;
 }
 .bl-bloom .bl-ring {
-  padding: calc(var(--th, 18px) * 2.1);
+  padding: calc(var(--th, 14px) * 1.4);
 }
 .bl-soft {
-  filter: blur(calc(var(--th, 18px) * 0.68));
-  opacity: calc((0.36 + var(--lvl, 0.28) * 0.40 + var(--beat, 0) * 0.42 * var(--beat-gain, 1)) * var(--pow, 0.85));
+  filter: blur(calc(var(--th, 14px) * 0.72));
+  opacity: calc((0.44 + var(--lvl, 0.28) * 0.34 + var(--beat, 0) * 0.34 * var(--beat-gain, 1)) * var(--pow, 0.85));
   transition: opacity 75ms linear;
 }
 .bl-soft .bl-ring {
-  padding: calc(var(--th, 18px) * 0.92);
+  padding: calc(var(--th, 14px) * 0.65);
 }
 .bl-edge {
   filter: blur(1.2px);
-  opacity: calc((0.64 + var(--treble, 0.18) * 0.28 + var(--beat, 0) * 0.56 * var(--beat-gain, 1)) * min(1, var(--pow, 0.85) * 1.25) * var(--bar-op, 0.2));
+  opacity: calc((0.72 + var(--treble, 0.18) * 0.2 + var(--beat, 0) * 0.35 * var(--beat-gain, 1)) * min(1, var(--pow, 0.85) * 1.15) * var(--bar-op, 0.2));
   transition: opacity 65ms linear;
 }
 .bl-edge .bl-ring {
-  padding: calc(var(--th, 18px) * 0.22 + 1px);
+  padding: calc(var(--th, 14px) * 0.16 + 1px);
 }
 .glow-backlit.low-gpu .bl-soft {
   filter: blur(4px);
@@ -1382,20 +1377,19 @@ body,
   position: fixed;
   top: 50%;
   left: 50%;
-  width: min(62vmin, 620px);
-  height: min(62vmin, 620px);
+  width: min(56vmin, 560px);
+  height: min(56vmin, 560px);
   border-radius: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 1;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--c-a) 22%, transparent) 0%,
-    color-mix(in srgb, var(--c-b) 10%, transparent) 44%,
-    transparent 74%
+    color-mix(in srgb, var(--c-a) 9%, transparent) 0%,
+    transparent 68%
   );
   filter: blur(28px);
-  opacity: 0.7;
+  opacity: 0.45;
   transition: opacity 600ms ease;
 }
 .stage-orb-aura.is-playing {

@@ -140,7 +140,7 @@ export const ART_POSITIONS: Option<ArtPosition>[] = [
 ];
 
 export const GLOW_MODES: Option<GlowMode>[] = [
-  { id: "backlit", label: "Backlit", hint: "4-layer glowing ring" },
+  { id: "backlit", label: "Backlit", hint: "3-layer glowing ring" },
   { id: "aurora", label: "Aurora", hint: "Flowing waves" },
   { id: "classic", label: "Orbit", hint: "Thin moving rim" },
   { id: "pulse", label: "Pulse", hint: "Kicks on beat" },
