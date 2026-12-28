@@ -95,16 +95,12 @@ export function useSong(settings: AppSettings, patch: (change: Partial<AppSettin
       otherPlaying.current = payload.playing;
       if (started || (payload.playing && audioRef.current?.paused)) closeFile();
     });
-    const unlistenLevel = listen<number>("audio-level", (e) => {
-      audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
-    });
     const unlistenBands = listen<AudioBands>("audio-bands", ({ payload }) => {
       audioBandsRef.current = payload;
       audioLevelRef.current = Math.max(0, Math.min(1, payload.level));
     });
     return () => {
       void unlistenNp.then((stop) => stop()).catch(() => {});
-      void unlistenLevel.then((stop) => stop()).catch(() => {});
       void unlistenBands.then((stop) => stop()).catch(() => {});
     };
   }, [closeFile]);

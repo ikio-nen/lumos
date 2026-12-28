@@ -31,7 +31,7 @@ Live site: [https://lumos.745482.xyz](https://lumos.745482.xyz)
 
 **Known limits**
 - **macOS:** Ad-hoc signed, not notarized. First launch requires System Settings → Privacy & Security → **Open Anyway**.
-- **Linux:** On Wayland, Lumos runs via XWayland; GNOME needs the AppIndicator extension for the tray icon.
+- **Linux:** On Wayland, Lumos runs via XWayland; GNOME needs the AppIndicator extension for the tray icon. Blank or glitchy windows: start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1`. Slow on NVIDIA: try `WEBKIT_DISABLE_DMABUF_RENDERER=0`.
 - **Spotify OAuth:** Spotify enforces Development Mode allowlists unless Extended Quota Mode is approved. Desktop lyrics and lighting work natively without Spotify OAuth.
 
 ## Local development

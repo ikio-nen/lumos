@@ -586,3 +586,55 @@
 .preview .fl-line {
   font-size: 12px;
 }
+
+/* ---------- Linux ----------
+   WebKitGTK often draws on the CPU. There, a blur behind text that changes on every beat or word can take a whole
+   core, so these keep the look but stay still between words. The edge glow still follows the beat. */
+[data-platform="linux"] .st :is(.sg-cur, .vy-cur, .sc-l, .sw.now, .vw.now, .cw.now, .th-row, .vy-halo) {
+  filter: none;
+}
+[data-platform="linux"] .overlay-root .st :is(.sg-prev, .sg-next, .sc-l.on, .fl-line, .ne-line, .fm-sub, .fm-title),
+[data-platform="linux"] .overlay-root .st :is(.sw, .vw, .cw):is(.past, .next) {
+  text-shadow: 0 2px 3px rgba(0, 0, 0, .7);
+}
+[data-platform="linux"] .overlay-root .st .fl-word {
+  text-shadow: 0 3px 0 rgba(0, 0, 0, .55);
+}
+[data-platform="linux"] .st .pw.now {
+  text-shadow: none;
+}
+[data-platform="linux"] .st .th-b.r.now {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 18px 60px -12px color-mix(in srgb, var(--c0) 65%, transparent);
+}
+[data-platform="linux"] .st .fl-word > span {
+  transform: none;
+}
+[data-platform="linux"] .st .ne::before {
+  filter: none;
+  opacity: .7;
+}
+[data-platform="linux"] .st :is(.nw.past, .nw.now) {
+  animation: none;
+  text-shadow: 0 0 .12em var(--nc), 0 0 .5em var(--nc);
+}
+[data-platform="linux"] .st .vy-platter {
+  box-shadow: none;
+}
+[data-platform="linux"] .st .vy-grooves-detail {
+  display: none;
+}
+/* Only the label turns: the rest of the record looks the same at every angle. */
+[data-platform="linux"] .st .vy-disc {
+  animation: none;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .06), 0 0 0 1px rgba(0, 0, 0, .75);
+}
+[data-platform="linux"] .st .vy-rec.on .vy-label {
+  animation: vySpin 1.8s steps(24) infinite;
+}
+[data-platform="linux"] .st .vy-halo {
+  opacity: .6;
+  transform: none;
+}
+[data-platform="linux"] .st .vy-rec.on .vy-stylus-led {
+  opacity: .8;
+}

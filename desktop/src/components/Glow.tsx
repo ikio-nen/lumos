@@ -2,7 +2,9 @@
 // plus 6 optional audio-reactive modes driven by --lvl, --bass, --mid, --treble, --beat.
 // Derived from MIT VedSoni-dev/backlit with original Lumos extensions.
 import type { CSSProperties } from "react";
+import { PLATFORM } from "../lib/platform";
 import type { GlowMode, GlowPreset } from "../types";
+import { GlowCanvas } from "./GlowCanvas";
 
 export function Glow({
   colors,
@@ -21,6 +23,7 @@ export function Glow({
   spread = 1.1,
   beatReact = 1.0,
   cornerGlow = true,
+  rests,
 }: {
   colors: string[];
   edgeColors?: string[] | null;
@@ -38,6 +41,8 @@ export function Glow({
   spread?: number;
   beatReact?: number;
   cornerGlow?: boolean;
+  /** Linux only: the glow holds still while this returns true. */
+  rests?: () => boolean;
 }) {
   const c = colors.length ? colors : ["#ff2fb3", "#8f3dff", "#ff5a7a"];
   const a = c[0];
@@ -92,38 +97,62 @@ export function Glow({
   } as CSSProperties;
 
   const animate = !lowGpu && !reduceMotion;
+  // Low memory mode is already light: it draws no moving layers.
+  const canvas = PLATFORM === "linux" && !lowGpu;
+  const spinning = (rotate || mode === "aurora" || mode === "prism") && animate;
+  const canvasRing = canvas && (
+    <GlowCanvas
+      colors={
+        isBacklit
+          ? ringColors
+          : mode === "prism"
+            ? ["#ff6ec7", "#7873f5", "#4adede", "#ffe66d"]
+            : [topCol, rightCol, bottomCol, leftCol, rim]
+      }
+      thickness={thickness}
+      power={isBacklit ? intensity : intensity * 0.15} // the washes already light the edge in the other modes
+      barOpacity={Math.max(0, Math.min(1, edgeBarOpacity))}
+      beatGain={Math.max(0, Math.min(1.5, beatReact))}
+      secondsPerTurn={16 / safeSpeed}
+      rotate={spinning}
+      rests={rests}
+    />
+  );
 
   // Flagship clean Backlit mode: 3 GPU-composited masked layers (bloom, soft, edge) — zero muddy inner halo box.
   if (isBacklit) {
     return (
       <div
-        className={`glow glow-backlit${lowGpu ? " low-gpu" : ""}${reduceMotion ? " still" : ""}${rotate && animate ? " is-rotating" : ""}`}
+        className={`glow glow-backlit${lowGpu ? " low-gpu" : ""}${reduceMotion ? " still" : ""}${canvas ? " on-canvas" : rotate && animate ? " is-rotating" : ""}`}
         data-mode={mode}
         data-preset={preset}
         style={style}
         aria-hidden="true"
       >
-        {!lowGpu && (
-          <div className="bl-layer bl-bloom">
-            <div className="bl-ring" />
-          </div>
+        {canvasRing || (
+          <>
+            {!lowGpu && (
+              <div className="bl-layer bl-bloom">
+                <div className="bl-ring" />
+              </div>
+            )}
+            <div className="bl-layer bl-soft">
+              <div className="bl-ring" />
+            </div>
+            <div className="bl-layer bl-edge">
+              <div className="bl-ring" />
+            </div>
+          </>
         )}
-        <div className="bl-layer bl-soft">
-          <div className="bl-ring" />
-        </div>
-        <div className="bl-layer bl-edge">
-          <div className="bl-ring" />
-        </div>
       </div>
     );
   }
 
   const showCorners = cornerGlow && animate;
-  const spinOn = (rotate || mode === "aurora" || mode === "prism") && animate;
 
   return (
     <div
-      className={`glow glow-${mode}${lowGpu ? " low-gpu" : ""}${reduceMotion ? " still" : ""}${spinOn ? " is-rotating" : ""}${animate ? " is-live" : ""}`}
+      className={`glow glow-${mode}${lowGpu ? " low-gpu" : ""}${reduceMotion ? " still" : ""}${canvas ? " on-canvas" : spinning ? " is-rotating" : ""}${animate ? " is-live" : ""}`}
       data-mode={mode}
       data-preset={preset}
       style={style}
@@ -156,9 +185,13 @@ export function Glow({
           <div className="corner corner-br" />
         </>
       )}
-      {spinOn && <div className="rim-orbit" />}
-      {(mode === "prism" || mode === "pulse") && animate && <div className="rim-echo" />}
-      <div className="rim" />
+      {canvasRing || (
+        <>
+          {spinning && <div className="rim-orbit" />}
+          {(mode === "prism" || mode === "pulse") && animate && <div className="rim-echo" />}
+          <div className="rim" />
+        </>
+      )}
     </div>
   );
 }

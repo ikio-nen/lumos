@@ -2,7 +2,9 @@
 // so users see lighting move immediately even when music is paused.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { lyricColorClass, lyricColorVars } from "../lib/colors";
+import { everyFrame, setFrameVar } from "../lib/frames";
 import { withWords } from "../lib/lrc";
+import { PLATFORM } from "../lib/platform";
 import type { AppSettings } from "../types";
 import { Glow } from "./Glow";
 import { Lyrics } from "./Lyrics";
@@ -14,6 +16,9 @@ const SAMPLE = withWords([
   { t: 8, text: "Sing it back to me" },
 ]);
 const WORDS = SAMPLE.flatMap((line, index) => line.text.split(" ").map((_, i) => ({ index, sung: i + 1 })));
+
+/** On Linux the preview costs real CPU, so it holds still while another window is in use. */
+const resting = () => PLATFORM === "linux" && !document.hasFocus();
 
 export function Preview({
   settings,
@@ -31,41 +36,27 @@ export function Preview({
 
   useEffect(() => {
     if (settings.reduceMotion) return;
-    const timer = window.setInterval(() => setStep((n) => (n + 1) % WORDS.length), 520);
+    const timer = window.setInterval(() => resting() || setStep((n) => (n + 1) % WORDS.length), 520);
     return () => window.clearInterval(timer);
   }, [settings.reduceMotion]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el || settings.reduceMotion) return;
-    let raf = 0;
     const start = performance.now();
-    const tick = (now: number) => {
-      if (document.hidden) {
-        raf = 0;
-        return;
-      }
+    return everyFrame((now) => {
+      if (resting()) return;
       const t = ((now - start) / 1000) * Math.max(0.4, settings.motionSpeed);
       const beat = Math.pow(Math.max(0, Math.sin(t * 3.1)), 6);
       const bass = 0.35 + 0.55 * beat;
       const mid = 0.3 + 0.4 * (0.5 + 0.5 * Math.sin(t * 1.9 + 0.7));
       const treble = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 4.3 + 1.4));
-      el.style.setProperty("--lvl", Math.min(1, bass * settings.beatReact).toFixed(3));
-      el.style.setProperty("--bass", Math.min(1, bass * settings.beatReact).toFixed(3));
-      el.style.setProperty("--mid", Math.min(1, mid * settings.beatReact).toFixed(3));
-      el.style.setProperty("--treble", Math.min(1, treble * settings.beatReact).toFixed(3));
-      el.style.setProperty("--beat", Math.min(1, beat * settings.beatReact).toFixed(3));
-      raf = requestAnimationFrame(tick);
-    };
-    const onVis = () => {
-      if (!document.hidden && !raf) raf = requestAnimationFrame(tick);
-    };
-    document.addEventListener("visibilitychange", onVis);
-    raf = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(raf);
-      document.removeEventListener("visibilitychange", onVis);
-    };
+      setFrameVar(el, "--lvl", Math.min(1, bass * settings.beatReact));
+      setFrameVar(el, "--bass", Math.min(1, bass * settings.beatReact));
+      setFrameVar(el, "--mid", Math.min(1, mid * settings.beatReact));
+      setFrameVar(el, "--treble", Math.min(1, treble * settings.beatReact));
+      setFrameVar(el, "--beat", Math.min(1, beat * settings.beatReact));
+    });
   }, [settings.reduceMotion, settings.motionSpeed, settings.beatReact]);
 
   const { index, sung } = WORDS[step];
@@ -87,6 +78,7 @@ export function Preview({
         lowGpu={settings.gameModeLowGpu}
         reduceMotion={settings.reduceMotion}
         rotate={settings.rotateGlow}
+        rests={resting}
         mode={settings.glowMode}
         motionSpeed={settings.motionSpeed}
         spread={settings.glowSpread}
