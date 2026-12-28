@@ -347,8 +347,9 @@ pub mod capture {
     use std::sync::Mutex;
     use std::time::Duration;
 
-    /// Sum of squares and sample count since the last read.
-    static SUM: Mutex<(f64, usize)> = Mutex::new((0.0, 0));
+    /// Mono samples since the last read. Never grows past this, so the audio thread never allocates.
+    const MAX_SAMPLES: usize = 32_768;
+    static SAMPLES: Mutex<Vec<f32>> = Mutex::new(Vec::new());
 
     unsafe extern "C-unwind" fn on_audio(
         _device: AudioObjectID,
@@ -359,25 +360,22 @@ pub mod capture {
         _output_time: NonNull<AudioTimeStamp>,
         _client: *mut c_void,
     ) -> i32 {
+        // The stereo tap delivers one interleaved buffer.
         let list = input.as_ref();
-        let buffers = std::slice::from_raw_parts(list.mBuffers.as_ptr(), list.mNumberBuffers as usize);
-        let (mut sum, mut count) = (0.0f64, 0usize);
-        for buffer in buffers {
-            if buffer.mData.is_null() {
-                continue;
-            }
-            // Process taps always deliver 32-bit float samples.
-            let samples = std::slice::from_raw_parts(
-                buffer.mData as *const f32,
-                buffer.mDataByteSize as usize / std::mem::size_of::<f32>(),
-            );
-            sum += samples.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>();
-            count += samples.len();
+        let buffer = &list.mBuffers[0];
+        if list.mNumberBuffers == 0 || buffer.mData.is_null() {
+            return 0;
         }
+        // Process taps always deliver 32-bit float samples.
+        let samples = std::slice::from_raw_parts(
+            buffer.mData as *const f32,
+            buffer.mDataByteSize as usize / std::mem::size_of::<f32>(),
+        );
+        let channels = buffer.mNumberChannels.max(1) as usize;
         // try_lock: the realtime audio thread must never wait.
-        if let Ok(mut total) = SUM.try_lock() {
-            total.0 += sum;
-            total.1 += count;
+        if let Ok(mut out) = SAMPLES.try_lock() {
+            let room = out.capacity() - out.len();
+            out.extend(samples.chunks_exact(channels).take(room).map(|f| f.iter().sum::<f32>() / channels as f32));
         }
         0
     }
@@ -386,6 +384,9 @@ pub mod capture {
         tap: AudioObjectID,
         device: AudioObjectID,
         proc_id: AudioDeviceIOProcID,
+        rate: u32,
+        /// Swapped with `SAMPLES` on each read, so the lock is held only for an instant.
+        spare: Vec<f32>,
     }
 
     fn check(what: &str, status: i32) -> Result<(), String> {
@@ -396,8 +397,30 @@ pub mod capture {
         NSString::from_str(name.to_str().unwrap_or_default())
     }
 
+    fn sample_rate(device: AudioObjectID) -> Result<u32, String> {
+        let address = AudioObjectPropertyAddress {
+            mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        };
+        let mut rate = 0.0f64;
+        let mut size = std::mem::size_of::<f64>() as u32;
+        check("Audio sample rate", unsafe {
+            AudioObjectGetPropertyData(
+                device,
+                NonNull::from(&address),
+                0,
+                std::ptr::null(),
+                NonNull::from(&mut size),
+                NonNull::from(&mut rate).cast(),
+            )
+        })?;
+        Ok(rate as u32)
+    }
+
     impl Capture {
         pub fn new() -> Result<Self, String> {
+            *SAMPLES.lock().map_err(|e| e.to_string())? = Vec::with_capacity(MAX_SAMPLES);
             unsafe {
                 let tap_desc = CATapDescription::initStereoGlobalTapButExcludeProcesses(
                     CATapDescription::alloc(),
@@ -407,7 +430,13 @@ pub mod capture {
                 tap_desc.setPrivate(true);
                 tap_desc.setMuteBehavior(CATapMuteBehavior::Unmuted);
 
-                let mut capture = Self { tap: 0, device: 0, proc_id: None };
+                let mut capture = Self {
+                    tap: 0,
+                    device: 0,
+                    proc_id: None,
+                    rate: 0,
+                    spare: Vec::with_capacity(MAX_SAMPLES),
+                };
                 check("Audio tap", AudioHardwareCreateProcessTap(Some(&tap_desc), &mut capture.tap))?;
 
                 let tap_uid = tap_desc.UUID().UUIDString();
@@ -442,15 +471,27 @@ pub mod capture {
                     ),
                 )?;
                 check("Audio start", AudioDeviceStart(capture.device, capture.proc_id))?;
+                capture.rate = sample_rate(capture.device)?;
                 Ok(capture)
             }
         }
 
-        /// Loudness of everything played since the last call.
-        pub fn read(&mut self, wait: Duration) -> Result<f32, String> {
-            std::thread::sleep(wait);
-            let (sum, count) = std::mem::take(&mut *SUM.lock().map_err(|e| e.to_string())?);
-            Ok(if count > 0 { (sum / count as f64).sqrt() as f32 } else { 0.0 })
+        pub fn rate(&self) -> u32 {
+            self.rate
+        }
+
+        /// Feeds every mono sample played since the last call.
+        pub fn read(&mut self, wait: Duration, feed: impl FnMut(f32)) -> Result<(), String> {
+            // Some outputs deliver less often than `wait`; an empty read would look like a gap in the music.
+            for _ in 0..6 {
+                std::thread::sleep(wait);
+                std::mem::swap(&mut *SAMPLES.lock().map_err(|e| e.to_string())?, &mut self.spare);
+                if !self.spare.is_empty() {
+                    break;
+                }
+            }
+            self.spare.drain(..).for_each(feed);
+            Ok(())
         }
     }
 
@@ -480,7 +521,7 @@ pub mod capture {
     use std::process::{ChildStdout, Stdio};
     use std::time::{Duration, Instant};
 
-    const RATE: usize = 11_025;
+    const RATE: u32 = 11_025;
 
     pub struct Capture {
         stdout: ChildStdout,
@@ -498,22 +539,23 @@ pub mod capture {
             Ok(Self { stdout, last_sound: Instant::now() })
         }
 
-        pub fn read(&mut self, wait: Duration) -> Result<f32, String> {
+        pub fn rate(&self) -> u32 {
+            RATE
+        }
+
+        /// Feeds the next `wait` worth of mono samples, blocking until they have played.
+        pub fn read(&mut self, wait: Duration, feed: impl FnMut(f32)) -> Result<(), String> {
             let samples = (RATE as f64 * wait.as_secs_f64()) as usize;
             let mut buf = vec![0u8; samples * 2];
             self.stdout.read_exact(&mut buf).map_err(|e| format!("parec: {e}"))?;
-            let sum: f64 = buf
-                .chunks_exact(2)
-                .map(|b| (i16::from_le_bytes([b[0], b[1]]) as f64 / 32768.0).powi(2))
-                .sum();
-            let rms = (sum / samples as f64).sqrt() as f32;
             // The monitor stays on the old device after the user switches outputs, so reopen on long silence.
-            if rms > 0.0 {
+            if buf.iter().any(|&b| b != 0) {
                 self.last_sound = Instant::now();
             } else if self.last_sound.elapsed() > Duration::from_secs(15) {
                 return Err("silent, reopening default output".into());
             }
-            Ok(rms)
+            buf.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32_768.0).for_each(feed);
+            Ok(())
         }
     }
 }
@@ -554,8 +596,14 @@ mod tests {
 
     #[test]
     fn detects_periodic_120bpm_kicks_and_waveform() {
-        let sr = 48_000u32;
-        let frame = 960usize; // 20ms chunks (~50 Hz)
+        // Windows and macOS run near 48 kHz; the Linux monitor is read at 11,025 Hz.
+        for sr in [48_000u32, 11_025] {
+            check_120bpm_kicks(sr);
+        }
+    }
+
+    fn check_120bpm_kicks(sr: u32) {
+        let frame = (sr / 50) as usize; // 20ms chunks (~50 Hz)
         let mut analyzer = BandAnalyzer::new(sr);
         let mut beats = 0usize;
         let mut prev_beat = 0.0f32;
@@ -584,8 +632,8 @@ mod tests {
             }
         }
         assert!(saw_wave, "waveform should capture live peaks");
-        assert!((6..=9).contains(&beats), "expected ~8 beats in 4s @ 120 BPM, got {beats}");
-        assert!((105.0..=135.0).contains(&last_bpm), "expected ~120 BPM estimate, got {last_bpm}");
+        assert!((6..=9).contains(&beats), "expected ~8 beats in 4s @ 120 BPM, {sr} Hz, got {beats}");
+        assert!((105.0..=135.0).contains(&last_bpm), "expected ~120 BPM estimate at {sr} Hz, got {last_bpm}");
     }
 
     #[test]

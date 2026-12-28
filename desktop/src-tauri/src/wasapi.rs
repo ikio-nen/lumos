@@ -1,11 +1,7 @@
 // Audio level loop and the Windows WASAPI loopback reader (in-memory RMS only — NO audio is ever saved or sent).
 // Stops immediately when `running` becomes false and suppresses redundant IPC emits when silent.
 
-use crate::audio::AudioBands;
-#[cfg(target_os = "windows")]
-use crate::audio::BandAnalyzer;
-#[cfg(not(target_os = "windows"))]
-use crate::audio::LevelMeter;
+use crate::audio::{AudioBands, BandAnalyzer};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -113,20 +109,16 @@ fn run_loopback(
     running: &Arc<AtomicBool>,
 ) -> Result<(), String> {
     let mut capture = crate::audio::capture::Capture::new()?;
-    let mut meter = LevelMeter::new();
+    let mut analyzer = BandAnalyzer::new(capture.rate());
     let mut last_emitted = AudioBands::default();
     let mut last_wave_emit = Instant::now();
+    let mut quiet_ticks: u32 = 0;
     while running.load(Ordering::Relaxed) {
-        let level = meter.push(capture.read(Duration::from_millis(45))?);
-        let bands = AudioBands {
-            level,
-            bass: level,
-            mid: level * 0.85,
-            treble: level * 0.65,
-            beat: if level > 0.72 { level } else { 0.0 },
-            bpm: 0.0,
-            waveform: vec![level * 0.5; crate::audio::WAVEFORM_POINTS],
-        };
+        // Same pacing as Windows: ~60 Hz while music plays, slower once silent.
+        let wait = Duration::from_millis(if quiet_ticks > 24 { 90 } else { 16 });
+        capture.read(wait, |sample| analyzer.feed(sample))?;
+        let (rms, bands) = analyzer.flush();
+        quiet_ticks = if rms < 0.0008 { quiet_ticks.saturating_add(1) } else { 0 };
         publish(app, shared_level, bands, &mut last_emitted, &mut last_wave_emit);
     }
     Ok(())
