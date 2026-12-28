@@ -1,6 +1,7 @@
 // Follows the playing song: which line and word are sung, and real-time audio bands for the glow.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { AppSettings, AudioBands, NowPlayingPayload } from "../types";
+import { everyFrame, setFrameVar } from "./frames";
 import { lineAt, wordsAt, type Line } from "./lrc";
 import { extractColorsFromImage } from "./lrclib";
 
@@ -56,7 +57,6 @@ export function useSyncedPlayback(
 ) {
   const [idx, setIdx] = useState(-1);
   const [sung, setSung] = useState(0);
-  const [wordProgress, setWordProgress] = useState(0);
   const [restOpacity, setRestOpacity] = useState(0);
 
   const npRef = useRef(np);
@@ -79,10 +79,8 @@ export function useSyncedPlayback(
   }, [localOverride]);
 
   useEffect(() => {
-    let raf = 0;
     let lastIdx = -1;
     let lastSung = 0;
-    let lastProg = -1;
     let lastRest = -1;
     let lastPerf = performance.now();
     let smoothLvl = 0;
@@ -91,7 +89,7 @@ export function useSyncedPlayback(
     let smoothTreble = 0;
     let smoothBeat = 0;
 
-    const tick = () => {
+    return everyFrame(() => {
       const s = settingsRef.current;
       const nowMs = Date.now();
       const nowPerf = performance.now();
@@ -161,14 +159,11 @@ export function useSyncedPlayback(
       smoothTreble = step(smoothTreble, targetTreble, 0.035, 0.18);
       smoothBeat = step(smoothBeat, targetBeat, 0.018, 0.17);
 
-      const el = rootRef.current;
-      if (el) {
-        el.style.setProperty("--lvl", smoothLvl.toFixed(3));
-        el.style.setProperty("--bass", smoothBass.toFixed(3));
-        el.style.setProperty("--mid", smoothMid.toFixed(3));
-        el.style.setProperty("--treble", smoothTreble.toFixed(3));
-        el.style.setProperty("--beat", smoothBeat.toFixed(3));
-      }
+      setFrameVar(rootRef.current, "--lvl", smoothLvl);
+      setFrameVar(rootRef.current, "--bass", smoothBass);
+      setFrameVar(rootRef.current, "--mid", smoothMid);
+      setFrameVar(rootRef.current, "--treble", smoothTreble);
+      setFrameVar(rootRef.current, "--beat", smoothBeat);
 
       const t = pos + s.syncOffsetMs / 1000 + 0.08;
       const curLines = linesRef.current;
@@ -192,19 +187,9 @@ export function useSyncedPlayback(
         const span = Math.max(0.12, nextT - w.t);
         wp = Math.max(0, Math.min(1, (t - w.t) / span));
       }
-      if (el) el.style.setProperty("--wp", wp.toFixed(3));
-      const rounded = Math.round(wp * 20) / 20;
-      if (rounded !== lastProg) {
-        lastProg = rounded;
-        setWordProgress(rounded);
-      }
-
-      raf = requestAnimationFrame(tick);
-    };
-
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+      setFrameVar(rootRef.current, "--wp", wp);
+    });
   }, [audioLevelRef, audioBandsRef, rootRef]);
 
-  return { idx, sung, wordProgress, restOpacity };
+  return { idx, sung, restOpacity };
 }

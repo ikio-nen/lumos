@@ -428,6 +428,24 @@ body,
   opacity: calc(0.75 * min(1, var(--pow, 0.85) * 1.1) * max(var(--bar-op, 0.2), 0.35));
 }
 
+/* Linux: GlowCanvas draws the rings, and nothing here may use a blur (see GlowCanvas.tsx). The gradients are soft without one. */
+.glow-canvas {
+  position: absolute;
+  inset: 0;
+}
+.glow-canvas canvas {
+  position: absolute;
+}
+.glow.on-canvas :is(.wash, .corner, .runner, .eq-bar) {
+  filter: none;
+  transition: none;
+  mix-blend-mode: normal;
+}
+.glow.on-canvas .runner {
+  opacity: calc(var(--pow, 0.54) * (0.3 + var(--bass, 0.28) * 0.28));
+  animation-timing-function: steps(120); /* about 15 moves a second */
+}
+
 /* Mode: cinema — wider, softer bias lighting */
 .glow-cinema .wash {
   filter: blur(36px);
@@ -1394,6 +1412,11 @@ body,
 }
 .stage-orb-aura.is-playing {
   animation: orb-breathe 4.2s ease-in-out infinite;
+}
+/* Without a GPU this blur alone takes a whole core. The gradient is soft enough without it. */
+[data-platform="linux"] .stage-orb-aura {
+  filter: none;
+  animation: none;
 }
 @keyframes orb-breathe {
   0%, 100% { opacity: 0.55; transform: translate(-50%, -50%) scale(0.96); }

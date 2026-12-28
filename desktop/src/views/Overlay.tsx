@@ -39,9 +39,6 @@ export function OverlayView() {
     void invoke<NowPlayingPayload | null>("get_now_playing")
       .then((p) => p && setNp(p))
       .catch(() => {});
-    const unlistenLevel = listen<number>("audio-level", (e) => {
-      audioLevelRef.current = Math.max(0, Math.min(1, e.payload));
-    });
     const unlistenBands = listen<AudioBands>("audio-bands", ({ payload }) => {
       audioBandsRef.current = payload;
       audioLevelRef.current = Math.max(0, Math.min(1, payload.level));
@@ -78,7 +75,6 @@ export function OverlayView() {
     );
 
     return () => {
-      void unlistenLevel.then((f) => f());
       void unlistenBands.then((f) => f());
       void unlistenNp.then((f) => f());
       void unlistenLocal.then((f) => f());
@@ -119,7 +115,7 @@ export function OverlayView() {
     }
   }, [np, localOverride, playerArt]);
 
-  const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
+  const { idx, sung, restOpacity } = useSyncedPlayback(
     np,
     localOverride,
     lines,
@@ -224,7 +220,6 @@ export function OverlayView() {
             lines={lines}
             index={idx}
             sung={sung}
-            wordProgress={wordProgress}
             style={settings.lyricStyle}
             fontPack={settings.fontPack}
             genre={localOverride?.genre ?? foundGenre}

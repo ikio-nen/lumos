@@ -88,7 +88,7 @@ export function StageView({
   const [awake, setAwake] = useState(true);
   const [panel, setPanel] = useState<"styles" | "light" | "keys" | null>(null);
   const { player, lines, lyricsKind } = song;
-  const { idx, sung, wordProgress, restOpacity } = useSyncedPlayback(
+  const { idx, sung, restOpacity } = useSyncedPlayback(
     song.np,
     song.local,
     lines,
@@ -316,7 +316,6 @@ export function StageView({
             lines={lines}
             index={idx}
             sung={sung}
-            wordProgress={wordProgress}
             style={settings.lyricStyle}
             fontPack={settings.fontPack}
             genre={song.genre}

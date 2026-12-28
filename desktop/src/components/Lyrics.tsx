@@ -77,7 +77,6 @@ export function Lyrics({
   lines: Line[];
   index: number;
   sung: number;
-  wordProgress?: number;
   style: LyricStyle;
   fontPack?: FontPack;
   genre?: string | null;

@@ -111,7 +111,7 @@ fn run_loopback(
     let mut capture = crate::audio::capture::Capture::new()?;
     let mut analyzer = BandAnalyzer::new(capture.rate());
     let mut last_emitted = AudioBands::default();
-    let mut last_wave_emit = Instant::now();
+    let mut last_emit = Instant::now();
     let mut quiet_ticks: u32 = 0;
     while running.load(Ordering::Relaxed) {
         // Same pacing as Windows: ~60 Hz while music plays, slower once silent.
@@ -119,7 +119,7 @@ fn run_loopback(
         capture.read(wait, |sample| analyzer.feed(sample))?;
         let (rms, bands) = analyzer.flush();
         quiet_ticks = if rms < 0.0008 { quiet_ticks.saturating_add(1) } else { 0 };
-        publish(app, shared_level, bands, &mut last_emitted, &mut last_wave_emit);
+        publish(app, shared_level, bands, &mut last_emitted, &mut last_emit);
     }
     Ok(())
 }
@@ -127,26 +127,18 @@ fn run_loopback(
 fn publish(
     app: &AppHandle,
     shared_level: &AtomicU32,
-    mut bands: AudioBands,
+    bands: AudioBands,
     last_emitted: &mut AudioBands,
-    last_wave_emit: &mut Instant,
+    last_emit: &mut Instant,
 ) {
     shared_level.store(bands.level.to_bits(), Ordering::Relaxed);
     let fresh_beat = bands.beat >= 0.64 && bands.beat > last_emitted.beat + 0.08;
     let changed = bands.max_diff(last_emitted) >= 0.012;
-    if fresh_beat || changed {
-        let _ = app.emit("audio-level", bands.level);
-        // Send the 32-float waveform at ~30 Hz (or immediately on fresh beat) to stay light on older laptops.
-        let send_wave = fresh_beat || last_wave_emit.elapsed() >= Duration::from_millis(33);
-        if send_wave {
-            *last_wave_emit = Instant::now();
-            let _ = app.emit("audio-bands", &bands);
-            *last_emitted = bands;
-        } else {
-            bands.waveform = last_emitted.waveform.clone();
-            let _ = app.emit("audio-bands", &bands);
-            *last_emitted = bands;
-        }
+    // Both windows get every event, so ~30 a second is enough: they smooth the values between them.
+    if fresh_beat || (changed && last_emit.elapsed() >= Duration::from_millis(30)) {
+        *last_emit = Instant::now();
+        let _ = app.emit("audio-bands", &bands);
+        *last_emitted = bands;
     }
 }
 
@@ -266,7 +258,7 @@ fn run_loopback(
 
         let mut analyzer = BandAnalyzer::new(sample_rate);
         let mut last_emitted = AudioBands { level: -1.0, ..Default::default() };
-        let mut last_wave_emit = Instant::now();
+        let mut last_emit = Instant::now();
         let mut quiet_ticks: u32 = 0;
         let mut loop_err: Option<String> = None;
 
@@ -333,7 +325,7 @@ fn run_loopback(
                 quiet_ticks = 0;
             }
 
-            publish(app, shared_level, bands, &mut last_emitted, &mut last_wave_emit);
+            publish(app, shared_level, bands, &mut last_emitted, &mut last_emit);
         }
 
         let _ = audio_client.Stop();

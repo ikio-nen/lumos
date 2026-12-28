@@ -519,13 +519,29 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 /// XWayland there. Users can override either variable.
 #[cfg(target_os = "linux")]
 fn prefer_x11() {
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("DISPLAY").is_some() {
-        for (name, value) in [("GDK_BACKEND", "x11"), ("WEBKIT_DISABLE_DMABUF_RENDERER", "1")] {
-            if std::env::var_os(name).is_none() {
-                std::env::set_var(name, value);
-            }
+    use std::path::Path;
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() || std::env::var_os("DISPLAY").is_none() {
+        return;
+    }
+    let mut defaults = vec![("GDK_BACKEND", "x11")];
+    let nvidia = Path::new("/proc/driver/nvidia/version").exists();
+    let has_gpu = std::fs::read_dir("/dev/dri")
+        .is_ok_and(|dir| dir.flatten().any(|f| f.file_name().to_string_lossy().starts_with("renderD")));
+    if !webkit_gpu_works(nvidia, has_gpu) {
+        defaults.push(("WEBKIT_DISABLE_DMABUF_RENDERER", "1"));
+    }
+    for (name, value) in defaults {
+        if std::env::var_os(name).is_none() {
+            std::env::set_var(name, value);
         }
     }
+}
+
+/// WebKit's GPU renderer can leave windows blank with NVIDIA's driver. Without a GPU it still runs, but
+/// emulates one and needs about twice the CPU of WebKit's plain software renderer.
+#[cfg(any(target_os = "linux", test))]
+fn webkit_gpu_works(nvidia: bool, has_gpu: bool) -> bool {
+    has_gpu && !nvidia
 }
 
 pub fn run() {
@@ -675,4 +691,14 @@ pub fn run() {
             host::stop_all();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn webkit_uses_the_gpu_only_where_it_is_safe() {
+        assert!(super::webkit_gpu_works(false, true), "Intel and AMD");
+        assert!(!super::webkit_gpu_works(true, true), "NVIDIA");
+        assert!(!super::webkit_gpu_works(false, false), "no GPU");
+    }
 }
