@@ -2728,7 +2728,6 @@ pre.code {
   background: #050506;
   --c0: var(--glow-a);
   --c1: var(--glow-b);
-  --on-c0: #ffffff;
 }
 .wl-backlit-host {
   width: 100%;

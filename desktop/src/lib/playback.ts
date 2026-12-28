@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { AppSettings, AudioBands, NowPlayingPayload } from "../types";
 import { everyFrame, setFrameVar } from "./frames";
-import { lineAt, wordsAt, type Line } from "./lrc";
+import { lineAt, wordProgress, wordsAt, type Line } from "./lrc";
 import { extractColorsFromImage } from "./lrclib";
 
 export const ZERO_BANDS: AudioBands = { level: 0, bass: 0, mid: 0, treble: 0, beat: 0, bpm: 0, waveform: [] };
@@ -180,14 +180,7 @@ export function useSyncedPlayback(
         setSung(wCount);
       }
 
-      let wp = 0;
-      if (line?.words?.length && wCount > 0 && wCount <= line.words.length) {
-        const w = line.words[wCount - 1];
-        const nextT = line.words[wCount]?.t ?? line.end ?? curLines[i + 1]?.t ?? w.t + 0.45;
-        const span = Math.max(0.12, nextT - w.t);
-        wp = Math.max(0, Math.min(1, (t - w.t) / span));
-      }
-      setFrameVar(rootRef.current, "--wp", wp);
+      setFrameVar(rootRef.current, "--wp", wordProgress(curLines, i, t));
     });
   }, [audioLevelRef, audioBandsRef, rootRef]);
 

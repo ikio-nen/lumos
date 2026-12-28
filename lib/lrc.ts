@@ -157,3 +157,13 @@ export function wordsAt(line: Line | undefined, t: number): number {
   for (const w of line.words) { if (w.t <= t) n++; else break; }
   return n;
 }
+
+/** How far through the word being sung `t` is, 0..1. The lyric styles read it as --wp to fill that word with light. */
+export function wordProgress(lines: Line[], i: number, t: number): number {
+  const words = lines[i]?.words;
+  const n = wordsAt(lines[i], t);
+  const w = words?.[n - 1];
+  if (!words || !w) return 0;
+  const next = words[n]?.t ?? lines[i].end ?? lines[i + 1]?.t ?? w.t + 0.45;
+  return Math.max(0, Math.min(1, (t - w.t) / Math.max(0.12, next - w.t)));
+}

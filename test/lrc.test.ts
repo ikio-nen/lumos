@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as desktop from "../desktop/src/lib/lrc.ts";
-import { parseLrc, lineAt, spreadPlain, guessFromFilename, pickHit, clock, fromLyricsfile, normTitle, withWords, wordsAt, type Hit } from "../lib/lrc.ts";
+import { parseLrc, lineAt, spreadPlain, guessFromFilename, pickHit, clock, fromLyricsfile, normTitle, withWords, wordProgress, wordsAt, type Hit } from "../lib/lrc.ts";
 
 test("parses stamps, sorts, keeps one gap marker", () => {
   const l = parseLrc("[ar:x]\n[00:05.50]second\n[00:01.00]first\n[00:09.00]\n[00:10.00]\n[01:02.25]later\n");
@@ -57,6 +57,10 @@ test("lyricsfile lines and words", () => {
   assert.equal(l[1].text, "");
   assert.equal(wordsAt(l[0], 1.2), 1);
   assert.equal(wordsAt(l[0], 9), 2);
+  assert.ok(Math.abs(wordProgress(l, 0, 1.3) - 0.5) < 1e-9, "halfway from the first word to the second");
+  assert.ok(Math.abs(wordProgress(l, 0, 2.05) - 0.5) < 1e-9, "the last word runs to the end of its line");
+  assert.equal(wordProgress(l, 0, 0.5), 0, "nothing sung yet");
+  assert.equal(wordProgress(l, -1, 0), 0, "before the first line");
   assert.deepEqual(fromLyricsfile(null), []);
 });
 

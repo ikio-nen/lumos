@@ -18,6 +18,7 @@ import {
   pickHit,
   spreadPlain,
   withWords,
+  wordProgress,
   wordsAt,
   type Hit,
   type Line,
@@ -574,42 +575,35 @@ export function ListenPage({
   // Main animation loop: smooth playback clock + audio-reactive --lvl glow variable
   useEffect(() => {
     let raf = 0;
+    const showAt = (t: number) => {
+      const cur = linesRef.current;
+      const eff = t + LEAD + syncOffset;
+      const i = lineAt(cur, eff);
+      setCurIdx(i);
+      setSung(i >= 0 ? wordsAt(cur[i], eff) : 0);
+      stageRef.current?.style.setProperty("--wp", wordProgress(cur, i, eff).toFixed(3));
+    };
     const loop = (now: number) => {
       // 1. Update lyric clock smoothly
       if (sourceKind === "local" && audioRef.current && !audioRef.current.paused) {
         const t = audioRef.current.currentTime;
         const d = audioRef.current.duration || 0;
-        const cur = linesRef.current;
-        const eff = t + LEAD + syncOffset;
-        const i = lineAt(cur, eff);
         setPos((prev) => (Math.abs(prev - t) > 0.08 ? t : prev));
         if (d && Math.abs(durRef.current - d) > 0.2) setDur(d);
-        setCurIdx((prev) => (prev !== i ? i : prev));
-        const w = i >= 0 ? wordsAt(cur[i], eff) : 0;
-        setSung((prev) => (prev !== w ? w : prev));
+        showAt(t);
       } else if (sourceKind === "demo" && demoPlayingRef.current) {
         const dt = demoLastRef.current ? Math.min(0.25, (now - demoLastRef.current) / 1000) : 0;
         demoLastRef.current = now;
         demoPosRef.current += dt;
         if (demoPosRef.current >= DEMO_DURATION) demoPosRef.current = 0;
         const t = demoPosRef.current;
-        const cur = linesRef.current;
-        const eff = t + LEAD + syncOffset;
-        const i = lineAt(cur, eff);
         setPos((prev) => (Math.abs(prev - t) > 0.08 ? t : prev));
-        setCurIdx((prev) => (prev !== i ? i : prev));
-        const w = i >= 0 ? wordsAt(cur[i], eff) : 0;
-        setSung((prev) => (prev !== w ? w : prev));
+        showAt(t);
       } else if (sourceKind === "spotify" && spClockRef.current.playing) {
         const elapsed = Math.max(0, (performance.now() - spClockRef.current.at) / 1000);
         const t = Math.min(spClockRef.current.dur || Infinity, spClockRef.current.pos + elapsed);
-        const cur = linesRef.current;
-        const eff = t + LEAD + syncOffset;
-        const i = lineAt(cur, eff);
         setPos((prev) => (Math.abs(prev - t) > 0.12 ? t : prev));
-        setCurIdx((prev) => (prev !== i ? i : prev));
-        const w = i >= 0 ? wordsAt(cur[i], eff) : 0;
-        setSung((prev) => (prev !== w ? w : prev));
+        showAt(t);
       } else {
         demoLastRef.current = 0;
       }
@@ -1063,6 +1057,7 @@ export function ListenPage({
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return; // leave browser shortcuts alone
       if (e.code === "Space") {
         if (sourceKind === "local" || sourceKind === "demo" || sourceKind === "none") {
           e.preventDefault();
@@ -1115,12 +1110,12 @@ export function ListenPage({
   const glowA = activeColors[0] ?? DEFAULT_PALETTE[0];
   const glowB = activeColors[1] ?? glowA;
   const glowC = activeColors[2] ?? glowA;
-  const isPale = (col: string) => {
+  const isPale = (col: string, limit = 0.78) => {
     const clean = col.replace("#", "").trim();
     const full = clean.length === 3 ? clean.split("").map((ch) => ch + ch).join("") : clean;
     if (!/^[0-9a-fA-F]{6}$/.test(full)) return false;
     const r = parseInt(full.slice(0, 2), 16), g = parseInt(full.slice(2, 4), 16), bl = parseInt(full.slice(4, 6), 16);
-    return (0.299 * r + 0.587 * g + 0.114 * bl) / 255 > 0.78;
+    return (0.299 * r + 0.587 * g + 0.114 * bl) / 255 > limit;
   };
   const ringColors = activeColors.filter((c, i) => i < 2 || !isPale(c));
   const glowStops = [...ringColors, ringColors[0] ?? glowA].join(", ");
@@ -1133,7 +1128,7 @@ export function ListenPage({
     "--glow-c": glowC,
     "--c0": glowA,
     "--c1": glowB,
-    "--on-c0": "#ffffff",
+    "--on-c0": isPale(glowA, 0.68) ? "#111116" : "#ffffff",
     "--ls": String(prefs.lyricScale),
     "--grad": `conic-gradient(from var(--spin), ${glowStops})`,
     "--th": `${glowThickness}px`,
