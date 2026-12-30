@@ -2366,13 +2366,20 @@ kbd {
 }
 .tour-move-ring {
   position: absolute;
-  inset: 0;
+  inset: -6px;
   border-radius: inherit;
-  border: 2px solid transparent;
-  background:
-    linear-gradient(#050507, #050507) padding-box,
-    conic-gradient(from var(--tm-ang, 0deg), #b06cd9, #ff2fb3, #569ed6, #b06cd9) border-box;
-  box-shadow: inset 0 0 14px rgba(176, 108, 217, 0.35);
+  border: 0;
+  background: conic-gradient(from var(--tm-ang, 0deg), #b06cd9, #ff2fb3, #569ed6, #b06cd9);
+  filter: blur(11px);
+  opacity: 0.78;
+}
+.tour-move-ring::after {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  border-radius: 10px;
+  background: radial-gradient(circle, rgba(5, 5, 8, 0.94) 40%, rgba(5, 5, 8, 0.55) 100%);
+  filter: blur(6px);
 }
 .tour-move-card.is-default .tour-move-ring {
   animation: tour-spin 6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
@@ -3315,31 +3322,39 @@ kbd {
   border-radius: 8px;
   margin-bottom: 4px;
   background: #08080c;
-  border: 2px solid transparent;
+  border: 0;
+  overflow: hidden;
 }
-.glow-anim-swatch.is-default {
-  background:
-    linear-gradient(#08080c, #08080c) padding-box,
-    conic-gradient(from var(--glow-rot, 0deg), var(--c-a), var(--c-b), var(--c-rim), var(--c-a)) border-box;
+.glow-anim-swatch::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  filter: blur(8px);
+  opacity: 0.82;
+}
+.glow-anim-swatch::after {
+  content: "";
+  position: absolute;
+  inset: 6px 8px;
+  border-radius: 6px;
+  background: radial-gradient(circle, rgba(8, 8, 12, 0.94) 40%, rgba(8, 8, 12, 0.45) 100%);
+  filter: blur(4px);
+}
+.glow-anim-swatch.is-default::before {
+  background: conic-gradient(from var(--glow-rot, 0deg), var(--c-a), var(--c-b), var(--c-rim), var(--c-a));
   animation: glow-orbit 7s linear infinite;
 }
-.glow-anim-swatch.is-beat {
-  background:
-    linear-gradient(#08080c, #08080c) padding-box,
-    linear-gradient(90deg, var(--c-a), var(--c-b)) border-box;
-  box-shadow: inset 0 0 14px color-mix(in srgb, var(--c-a) 55%, transparent);
+.glow-anim-swatch.is-beat::before {
+  background: linear-gradient(90deg, var(--c-a), var(--c-b), var(--c-a));
   animation: tour-beat 1.25s ease-in-out infinite;
 }
-.glow-anim-swatch.is-idle {
-  background:
-    linear-gradient(#08080c, #08080c) padding-box,
-    conic-gradient(from var(--glow-rot, 0deg), color-mix(in srgb, var(--c-a) 65%, transparent), color-mix(in srgb, var(--c-b) 65%, transparent), color-mix(in srgb, var(--c-a) 65%, transparent)) border-box;
+.glow-anim-swatch.is-idle::before {
+  background: conic-gradient(from var(--glow-rot, 0deg), color-mix(in srgb, var(--c-a) 72%, transparent), color-mix(in srgb, var(--c-b) 72%, transparent), color-mix(in srgb, var(--c-a) 72%, transparent));
   animation: glow-orbit 14s linear infinite;
 }
-.glow-anim-swatch.is-none {
-  background:
-    linear-gradient(#08080c, #08080c) padding-box,
-    linear-gradient(135deg, color-mix(in srgb, var(--c-a) 45%, #333), color-mix(in srgb, var(--c-b) 45%, #333)) border-box;
+.glow-anim-swatch.is-none::before {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c-a) 55%, #222), color-mix(in srgb, var(--c-b) 55%, #222));
+  opacity: 0.6;
 }
 .glow-mix-preview {
   display: flex;
@@ -3506,11 +3521,19 @@ kbd {
   place-items: center;
 }
 .tour-move-ring {
-  border: 2.5px solid transparent;
-  background:
-    linear-gradient(#060609, #060609) padding-box,
-    conic-gradient(from var(--tm-ang), var(--c-a), var(--c-b), var(--c-rim), var(--c-a)) border-box;
-  box-shadow: inset 0 0 22px color-mix(in srgb, var(--c-a) 42%, transparent);
+  border: 0;
+  inset: -8px;
+  background: conic-gradient(from var(--tm-ang), var(--c-a), var(--c-b), var(--c-rim), var(--c-a));
+  filter: blur(13px);
+  opacity: 0.85;
+}
+.tour-move-ring::after {
+  content: "";
+  position: absolute;
+  inset: 16px;
+  border-radius: 10px;
+  background: radial-gradient(circle, rgba(6, 6, 9, 0.94) 38%, rgba(6, 6, 9, 0.45) 100%);
+  filter: blur(7px);
 }
 .tour-move-label {
   position: relative;

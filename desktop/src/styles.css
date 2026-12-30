@@ -222,14 +222,14 @@ body,
 .wash {
   position: absolute;
   pointer-events: none;
-  filter: blur(22px);
-  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.74);
+  filter: blur(42px);
+  opacity: calc(var(--pow, 0.54) * var(--wash-mult) * 0.78);
   transform: translateZ(0);
   will-change: opacity;
   transition: opacity 80ms linear;
 }
 .glow.low-gpu .wash {
-  filter: blur(16px);
+  filter: blur(26px);
   opacity: calc(var(--pow, 0.54) * 0.44);
 }
 
@@ -308,24 +308,22 @@ body,
   background: radial-gradient(circle, color-mix(in srgb, var(--edge-bottom) 48%, transparent) 0%, transparent 68%);
 }
 
-/* Bright thin rim core */
+/* Smooth feathered rim wash — zero hard border bar */
 .rim {
   position: absolute;
   inset: 0;
-  border-radius: 18px;
+  border-radius: 0;
   pointer-events: none;
-  opacity: calc(min(1, var(--pow, 0.54) * 1.55) * var(--rim-mult) * var(--bar-op, 0.2));
+  opacity: calc(min(1, var(--pow, 0.54) * 1.45) * var(--rim-mult) * max(0.32, var(--bar-op, 0.2)));
   box-shadow:
-    inset 0 0 2px var(--rim-core),
-    inset 0 0 5px color-mix(in srgb, var(--rim-core) 78%, transparent),
-    inset 0 0 calc(14px * var(--glow-spread, 1.1)) var(--edge-top),
-    inset 0 0 calc(36px * var(--glow-spread, 1.1)) color-mix(in srgb, var(--edge-left) 36%, transparent),
-    inset 0 0 calc(84px * var(--glow-spread, 1.1)) color-mix(in srgb, var(--edge-bottom) 16%, transparent);
+    inset 0 0 calc(26px * var(--glow-spread, 1.1)) color-mix(in srgb, var(--edge-top) 48%, transparent),
+    inset 0 0 calc(64px * var(--glow-spread, 1.1)) color-mix(in srgb, var(--edge-left) 34%, transparent),
+    inset 0 0 calc(116px * var(--glow-spread, 1.1)) color-mix(in srgb, var(--edge-bottom) 20%, transparent);
 }
 .glow.low-gpu .rim {
   box-shadow:
-    inset 0 0 2px color-mix(in srgb, var(--rim-core) 85%, transparent),
-    inset 0 0 10px color-mix(in srgb, var(--edge-top) 65%, transparent);
+    inset 0 0 28px color-mix(in srgb, var(--edge-top) 45%, transparent),
+    inset 0 0 68px color-mix(in srgb, var(--edge-bottom) 26%, transparent);
 }
 
 /* Traveling luminous pools along edges (aurora & cinema modes) */
@@ -398,34 +396,35 @@ body,
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 .bl-bloom {
-  filter: blur(calc(var(--th, 14px) * 2.2));
-  opacity: calc((0.26 + var(--bass, 0.22) * 0.36 + var(--beat, 0) * 0.36 * var(--beat-gain, 1)) * var(--pow, 0.85));
-  transition: opacity 85ms linear;
+  filter: blur(calc(var(--th, 14px) * 4.2));
+  opacity: calc((0.32 + var(--bass, 0.22) * 0.34 + var(--beat, 0) * 0.32 * var(--beat-gain, 1)) * var(--pow, 0.85));
+  transition: opacity 95ms linear;
 }
 .bl-bloom .bl-ring {
-  padding: calc(var(--th, 14px) * 1.4);
+  padding: calc(var(--th, 14px) * 2.6);
 }
 .bl-soft {
-  filter: blur(calc(var(--th, 14px) * 0.72));
-  opacity: calc((0.44 + var(--lvl, 0.28) * 0.34 + var(--beat, 0) * 0.34 * var(--beat-gain, 1)) * var(--pow, 0.85));
-  transition: opacity 75ms linear;
+  filter: blur(calc(var(--th, 14px) * 2.3));
+  opacity: calc((0.46 + var(--lvl, 0.28) * 0.3 + var(--beat, 0) * 0.3 * var(--beat-gain, 1)) * var(--pow, 0.85));
+  transition: opacity 85ms linear;
 }
 .bl-soft .bl-ring {
-  padding: calc(var(--th, 14px) * 0.65);
+  padding: calc(var(--th, 14px) * 1.45);
 }
 .bl-edge {
-  filter: blur(1.2px);
-  opacity: calc((0.72 + var(--treble, 0.18) * 0.2 + var(--beat, 0) * 0.35 * var(--beat-gain, 1)) * min(1, var(--pow, 0.85) * 1.15) * var(--bar-op, 0.2));
-  transition: opacity 65ms linear;
+  filter: blur(calc(var(--th, 14px) * 0.85 + 8px));
+  opacity: calc((0.42 + var(--treble, 0.18) * 0.18 + var(--beat, 0) * 0.25 * var(--beat-gain, 1)) * min(1, var(--pow, 0.85) * 1.1) * max(0.35, var(--bar-op, 0.2)));
+  transition: opacity 75ms linear;
 }
 .bl-edge .bl-ring {
-  padding: calc(var(--th, 14px) * 0.16 + 1px);
+  padding: calc(var(--th, 14px) * 0.52);
 }
 .glow-backlit.low-gpu .bl-soft {
-  filter: blur(4px);
+  filter: blur(22px);
 }
 .glow-backlit.low-gpu .bl-edge {
-  opacity: calc(0.75 * min(1, var(--pow, 0.85) * 1.1) * max(var(--bar-op, 0.2), 0.35));
+  filter: blur(12px);
+  opacity: calc(0.55 * min(1, var(--pow, 0.85) * 1.1) * max(var(--bar-op, 0.2), 0.35));
 }
 
 /* Linux: GlowCanvas draws the rings, and nothing here may use a blur (see GlowCanvas.tsx). The gradients are soft without one. */
@@ -455,18 +454,17 @@ body,
   --reach: calc(22vmin * var(--glow-spread, 1.1));
 }
 
-/* Mode: pulse — dramatic dual-ring kick on beat */
+/* Smooth feathered pulse echo — no hard border line */
 .glow-pulse .rim-echo {
   position: absolute;
   inset: 0;
-  border-radius: 18px;
+  border-radius: 0;
   pointer-events: none;
-  opacity: calc(var(--beat, 0) * var(--pow, 0.54) * 1.15);
+  opacity: calc(var(--beat, 0) * var(--pow, 0.54) * 1.05);
   box-shadow:
-    inset 0 0 0 calc(2px + var(--beat, 0) * 6px) var(--rim-core),
-    inset 0 0 calc(22px + var(--beat, 0) * 58px) var(--edge-top),
-    inset 0 0 calc(50px + var(--beat, 0) * 80px) var(--edge-bottom);
-  transition: opacity 70ms ease-out;
+    inset 0 0 calc(34px + var(--beat, 0) * 68px) color-mix(in srgb, var(--edge-top) 56%, transparent),
+    inset 0 0 calc(78px + var(--beat, 0) * 110px) color-mix(in srgb, var(--edge-bottom) 36%, transparent);
+  transition: opacity 90ms ease-out;
 }
 
 /* Mode: prism — iridescent dual counter-rotating edge shimmer */
@@ -525,13 +523,13 @@ body,
   background: linear-gradient(180deg, transparent, var(--edge-right), var(--rim-core), var(--edge-top), transparent);
 }
 
-/* Rotating conic edge rim (center stays 100% transparent via mask exclude) */
+/* Rotating conic edge wash (soft feathered ambient gradient, center stays transparent) */
 .rim-orbit {
   position: absolute;
   inset: 0;
-  padding: 5px;
+  padding: 20px;
   pointer-events: none;
-  opacity: calc(min(1, var(--pow, 0.54) * (1.35 + var(--beat, 0) * 0.55)) * var(--rim-mult) * var(--bar-op, 0.2));
+  opacity: calc(min(1, var(--pow, 0.54) * (1.2 + var(--beat, 0) * 0.45)) * var(--rim-mult) * max(0.35, var(--bar-op, 0.2)));
   background: conic-gradient(
     from var(--glow-rot),
     var(--edge-top),
@@ -545,7 +543,7 @@ body,
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  filter: blur(5px);
+  filter: blur(26px);
   transform: translateZ(0);
   will-change: opacity;
   animation: glow-orbit var(--glow-speed, 18s) linear infinite;

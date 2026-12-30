@@ -303,7 +303,7 @@ export function ArtCanvasBackdrop({
       img.src = src;
     }
 
-    const onResize = () => {
+  const onResize = () => {
       if (img && img.complete && img.naturalWidth) {
         blitCachedOrRender(img);
       } else {
@@ -315,9 +315,106 @@ export function ArtCanvasBackdrop({
       }
     };
     window.addEventListener("resize", onResize);
+
+    // Interactive cursor ripple & glyph scramble for Codestyle ("ascii") cover art.
+    // Zero rAF ticks when the pointer is idle; disabled under prefers-reduced-motion.
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    let rafId = 0;
+    let pointerX = -9999;
+    let pointerY = -9999;
+    let frameTick = 0;
+
+    const paintInteractiveAscii = () => {
+      rafId = 0;
+      if (!alive || mode !== "ascii") return;
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const targetW = Math.max(1, Math.floor(w * dpr));
+      const targetH = Math.max(1, Math.floor(h * dpr));
+      const key = `${src}|${mode}|${w}x${h}@${dpr.toFixed(2)}|${accentA}|${accentB}|${title}|${artist}`;
+      const cached = getCachedCanvas(key);
+      if (!cached) return;
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, targetW, targetH);
+      ctx.drawImage(cached, 0, 0, targetW, targetH);
+
+      if (pointerX < -100 || pointerY < -100) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Soft ambient spotlight under cursor
+      const spot = ctx.createRadialGradient(pointerX, pointerY, 8, pointerX, pointerY, 150);
+      spot.addColorStop(0, "rgba(255,255,255,0.14)");
+      spot.addColorStop(0.45, "rgba(176,108,217,0.09)");
+      spot.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = spot;
+      ctx.beginPath();
+      ctx.arc(pointerX, pointerY, 150, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Part & illuminate live code glyphs in a crisp circular ripple around pointer
+      const cell = 11;
+      const radius = 128;
+      const glyphs = "<>/{}*#+=@%01:;~";
+      const minC = Math.max(0, Math.floor((pointerX - radius) / cell));
+      const maxC = Math.min(Math.ceil(w / cell), Math.ceil((pointerX + radius) / cell));
+      const minR = Math.max(0, Math.floor((pointerY - radius) / cell));
+      const maxR = Math.min(Math.ceil(h / cell), Math.ceil((pointerY + radius) / cell));
+
+      ctx.font = `700 ${Math.round(cell * 1.12)}px "JetBrains Mono", ui-monospace, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      frameTick += 1;
+
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          const cx = c * cell + cell / 2;
+          const cy = r * cell + cell / 2;
+          const dx = cx - pointerX;
+          const dy = cy - pointerY;
+          const dist = Math.hypot(dx, dy);
+          if (dist > radius || dist < 1) continue;
+          const falloff = 1 - dist / radius;
+          // Erase underlying cell gently so parted characters feel alive
+          ctx.fillStyle = `rgba(4,4,8,${(falloff * 0.85).toFixed(2)})`;
+          ctx.fillRect(cx - cell * 0.48, cy - cell * 0.48, cell * 0.96, cell * 0.96);
+          const push = falloff * falloff * 14;
+          const nx = cx + (dx / dist) * push;
+          const ny = cy + (dy / dist) * push;
+          const gi = Math.abs(c * 7 + r * 13 + Math.floor(frameTick / 2)) % glyphs.length;
+          ctx.fillStyle = falloff > 0.62 ? "#ffffff" : falloff > 0.34 ? accentA : accentB;
+          ctx.globalAlpha = 0.42 + falloff * 0.56;
+          ctx.fillText(glyphs[gi], nx, ny);
+        }
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (mode !== "ascii" || reduced) return;
+      pointerX = e.clientX;
+      pointerY = e.clientY;
+      if (!rafId) rafId = window.requestAnimationFrame(paintInteractiveAscii);
+    };
+    const onPointerLeave = () => {
+      if (mode !== "ascii" || reduced) return;
+      pointerX = -9999;
+      pointerY = -9999;
+      if (!rafId) rafId = window.requestAnimationFrame(paintInteractiveAscii);
+    };
+
+    if (mode === "ascii" && !reduced) {
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      window.addEventListener("pointerleave", onPointerLeave, { passive: true });
+    }
+
     return () => {
       alive = false;
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerleave", onPointerLeave);
     };
   }, [src, mode, accentA, accentB, title, artist]);
 
