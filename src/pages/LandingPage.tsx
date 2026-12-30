@@ -198,7 +198,8 @@ export function LandingPage({
   const [fontPack, setFontPack] = useState<FontPack>("calm");
   const [lyricStyle, setLyricStyle] = useState<LyricStyle>("sing");
   const [autoCycle, setAutoCycle] = useState(() => !reducedMotion);
-  const [playing, setPlaying] = useState(() => !reducedMotion);
+  const [demoEngaged, setDemoEngaged] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [tabVisible, setTabVisible] = useState(true);
   const [demoOnScreen, setDemoOnScreen] = useState(true);
@@ -210,10 +211,11 @@ export function LandingPage({
   const [dragging, setDragging] = useState(false);
   const compareRef = useRef<HTMLDivElement>(null);
 
-  // FAQ accordion state
+  // FAQ accordion state (single open)
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   // Platform install guide tab
   const [installOs, setInstallOs] = useState<DesktopOs>(isDesktop(os) ? os : "windows");
+  const osTabRefs = useRef<Partial<Record<DesktopOs, HTMLButtonElement | null>>>({});
   const [showAllFonts, setShowAllFonts] = useState(false);
 
   const FEATURED_FONTS: FontPack[] = ["calm", "poster", "serif", "mono", "round", "grotesk"];
@@ -229,7 +231,7 @@ export function LandingPage({
   const curWords = curLine.split(" ");
   const nextLine = DEMO_LINES[(lineIdx + 1) % DEMO_LINES.length];
 
-  const loopActive = playing && !hovered && tabVisible && demoOnScreen && !reducedMotion;
+  const loopActive = demoEngaged && playing && !hovered && tabVisible && demoOnScreen && !reducedMotion;
 
   // Sync page edge glow colour with current preset
   useEffect(() => {
@@ -378,13 +380,49 @@ export function LandingPage({
     setDragging(false);
   }
 
+  function startDemo() {
+    setDemoEngaged(true);
+    if (!reducedMotion) {
+      setPlaying(true);
+      setAutoCycle(true);
+    }
+    demoRef.current?.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "center",
+    });
+  }
+
   function onCompareKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const step = e.shiftKey ? 12 : 4;
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      setSplitPct((s) => Math.max(4, s - 4));
+      setSplitPct((s) => Math.max(4, s - step));
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      setSplitPct((s) => Math.min(96, s + 4));
+      setSplitPct((s) => Math.min(96, s + step));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setSplitPct(4);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setSplitPct(96);
+    }
+  }
+
+  const OS_LIST = Object.keys(OS_NAMES) as DesktopOs[];
+
+  function onOsTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, current: DesktopOs) {
+    const idx = OS_LIST.indexOf(current);
+    let nextIdx = -1;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % OS_LIST.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + OS_LIST.length) % OS_LIST.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = OS_LIST.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const target = OS_LIST[nextIdx];
+      setInstallOs(target);
+      osTabRefs.current[target]?.focus();
     }
   }
 
@@ -405,31 +443,36 @@ export function LandingPage({
 
   return (
     <div ref={rootRef} className="landing-wrap">
-      {/* 1. HERO: wide split, bigger headline, live looping DOM/CSS demo */}
+      {/* 1. HERO: giant wordmark, pill badge, pill buttons, rounded 24px play-overlay demo */}
       <section className="hero-split">
         <div className="hero-copy">
-          <h1 className="hero-title">
+          <span className="hero-badge">
+            <span className="hero-badge-dot" aria-hidden="true" />
+            v0.3.7 · Windows, macOS &amp; Linux
+          </span>
+          <h1 className="hero-wordmark">Lumos</h1>
+          <p className="hero-tagline">
             Your screen{" "}
             <em className="serif-accent" style={{ color: mood.colors[0] }}>
               glows
             </em>{" "}
             with the{" "}
-            <em className="serif-accent" style={{ color: mood.colors[2] }}>
+            <em className="serif-accent" style={{ color: mood.colors[1] }}>
               song
             </em>
-          </h1>
+          </p>
           <p className="lead">
             A calm rim of colour follows your music, and lyrics light up word by word right on your desktop.
           </p>
           <div className="hero-actions">
-            <button type="button" className="btn btn-primary" onClick={() => navigate(isDesktop(os) ? `/download?os=${os}&get` : "/download")}>
+            <button type="button" className="btn btn-primary btn-pill" onClick={() => navigate(isDesktop(os) ? `/download?os=${os}&get` : "/download")}>
               {isDesktop(os) ? `Download for ${OS_NAMES[os]}` : "Download"}
             </button>
-            <button type="button" className="btn" onClick={() => navigate("/listen")}>
+            <button type="button" className="btn btn-pill" onClick={() => navigate("/listen")}>
               Try the web player
             </button>
           </div>
-          <p className="micro">Free and open source, for Windows, macOS and Linux.</p>
+          <p className="micro">Free and open source under MIT. Zero audio uploaded.</p>
           <div className="chip-rows">
             <div className="mood-strip" role="group" aria-label="Glow presets">
               {MOODS.map((m, i) => (
@@ -485,10 +528,10 @@ export function LandingPage({
           </div>
         </div>
 
-        {/* Live auto-playing DOM/CSS demo (no video) */}
+        {/* Rounded 24px hero media container with centered play pill overlay */}
         <div
           ref={demoRef}
-          className={`live-demo${loopActive ? " is-playing" : ""}`}
+          className={`live-demo${loopActive ? " is-playing" : ""}${demoEngaged ? " is-engaged" : ""}`}
           style={demoStyle}
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
@@ -500,12 +543,30 @@ export function LandingPage({
           <div className="ld-wash ld-r" aria-hidden="true" />
           <div className="ld-rim" aria-hidden="true" />
 
+          {!demoEngaged && (
+            <div className="ld-poster-scrim">
+              <button
+                type="button"
+                className="ld-play-overlay"
+                onClick={startDemo}
+                aria-label="Play interactive preview"
+              >
+                <span className="ld-play-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5.14v13.72c0 .8.87 1.3 1.56.89l11.2-6.86a1.04 1.04 0 0 0 0-1.78L9.56 4.25A1.04 1.04 0 0 0 8 5.14Z" />
+                  </svg>
+                </span>
+                <span>Play preview</span>
+              </button>
+            </div>
+          )}
+
           <div className="ld-top-badges">
             <span className="ld-state-pill">
               {LYRIC_STYLES.find((st) => st.id === lyricStyle)?.label}, {mood.label}
             </span>
             <span className={`ld-state-pill${autoCycle && loopActive ? " is-live" : ""}`}>
-              {loopActive ? "Playing" : "Paused"}
+              {!demoEngaged ? "Preview" : loopActive ? "Playing" : "Paused"}
             </span>
           </div>
 
@@ -591,19 +652,24 @@ export function LandingPage({
             <span className="ld-meta">
               <strong>{mood.track}</strong> · {mood.label}
             </span>
-            {!autoCycle && !reducedMotion && (
-              <button type="button" className="btn btn-sm" onClick={resumeAutoLoop}>
-                Auto
-              </button>
+            {demoEngaged && (
+              <>
+                {!autoCycle && !reducedMotion && (
+                  <button type="button" className="btn btn-sm btn-pill" onClick={resumeAutoLoop}>
+                    Auto
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-pill"
+                  onClick={() => setPlaying((p) => !p)}
+                  disabled={reducedMotion}
+                  aria-pressed={playing}
+                >
+                  {playing ? "Pause" : "Play"}
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setPlaying((p) => !p)}
-              disabled={reducedMotion}
-            >
-              {playing ? "Pause" : "Play"}
-            </button>
           </div>
         </div>
       </section>
@@ -659,14 +725,18 @@ export function LandingPage({
             role="slider"
             tabIndex={0}
             aria-label="Compare glow off and glow on"
+            aria-orientation="horizontal"
             aria-valuemin={4}
             aria-valuemax={96}
             aria-valuenow={Math.round(splitPct)}
+            aria-valuetext={`${Math.round(splitPct)}% glow off`}
             onKeyDown={onCompareKeyDown}
           >
             <span className="cmp-knob" aria-hidden="true">
-              <span className="cmp-chev">‹</span>
-              <span className="cmp-chev">›</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 18l-6-6 6-6" />
+                <path d="M15 6l6 6-6 6" />
+              </svg>
             </span>
           </div>
         </div>
@@ -743,7 +813,7 @@ export function LandingPage({
             <h3>Sing</h3>
             <p>One line at a time, lit word by word, with the next line underneath.</p>
           </div>
-          <div className="card style-tile" data-reveal="true" style={{ "--reveal-delay": "70ms" } as CSSProperties}>
+          <div className="card style-tile" data-reveal="true" style={{ "--reveal-delay": "75ms" } as CSSProperties}>
             <div className="tile-stage thread-preview fp-mono">
               <span className="tp-line fade-3">every chorus hits the wall</span>
               <span className="tp-line fade-2">keep the screen low and soft</span>
@@ -752,7 +822,7 @@ export function LandingPage({
             <h3>Thread</h3>
             <p>Past lines stay on screen and fade as the song moves on.</p>
           </div>
-          <div className="card style-tile" data-reveal="true" style={{ "--reveal-delay": "140ms" } as CSSProperties}>
+          <div className="card style-tile" data-reveal="true" style={{ "--reveal-delay": "150ms" } as CSSProperties}>
             <div className="tile-stage poster-preview fp-poster">
               <div>
                 <span className="demo-w sung">turn</span> <span className="demo-w sung">the</span>
@@ -795,14 +865,15 @@ export function LandingPage({
       </section>
 
       {/* 5. Preset thumbnails strip */}
-      <section className="section-block" data-reveal="true">
+      <section className="section-block">
         <div className="preset-gallery">
           {MOODS.map((m, i) => (
             <button
               key={m.id}
               type="button"
               className={`preset-tile${i === moodIdx ? " active" : ""}`}
-              style={{ "--reveal-delay": `${i * 55}ms` } as CSSProperties}
+              data-reveal="true"
+              style={{ "--reveal-delay": `${i * 75}ms` } as CSSProperties}
               onClick={() => selectMoodManual(i)}
             >
               <img src={m.preview} alt={`${m.label} glow preview`} loading="lazy" />
@@ -822,7 +893,7 @@ export function LandingPage({
             <li>A thin rim of light and synced lyrics appear. Clicks pass straight through.</li>
           </ol>
         </div>
-        <div className="card" data-reveal="true" style={{ "--reveal-delay": "80ms" } as CSSProperties}>
+        <div className="card" data-reveal="true" style={{ "--reveal-delay": "75ms" } as CSSProperties}>
           <h3>Your audio stays on your computer</h3>
           <p>
             Lumos measures loudness in memory so the glow can follow the music. Nothing is recorded, saved, or
@@ -834,24 +905,24 @@ export function LandingPage({
         </div>
       </section>
 
-      {/* Staggered feature highlight cards */}
-      <section className="section-block" data-reveal="true">
-        <div className="section-head">
+      {/* Staggered feature highlight cards (middle offset 40px on desktop, stacked on mobile) */}
+      <section className="section-block">
+        <div className="section-head" data-reveal="true">
           <h2>Built for quiet rooms and loud hooks</h2>
           <p>Monochrome liquid-glass controls keep the focus on the album colours and the words.</p>
         </div>
         <div className="stagger-grid">
-          <div className="card stagger-card">
+          <div className="card stagger-card" data-reveal="true" style={{ "--reveal-delay": "0ms" } as CSSProperties}>
             <span className="stagger-tag">Edge Glow</span>
             <h3>Follows the cover and the beat</h3>
             <p>Dominant colours extract on your machine and crossfade between tracks with subtle beat reactivity and multi-display support.</p>
           </div>
-          <div className="card stagger-card is-mid">
+          <div className="card stagger-card is-mid" data-reveal="true" style={{ "--reveal-delay": "75ms" } as CSSProperties}>
             <span className="stagger-tag">Cover Backdrops</span>
             <h3>Six ways to render album art</h3>
             <p>Switch instantly between Glass, Mirror, Microdots, Codestyle text, Headliner poster, and woven Stitch tapestry right inside the player.</p>
           </div>
-          <div className="card stagger-card">
+          <div className="card stagger-card" data-reveal="true" style={{ "--reveal-delay": "150ms" } as CSSProperties}>
             <span className="stagger-tag">Liquid Glass</span>
             <h3>Low CPU, zero clutter</h3>
             <p>WebGL2 optical bevels fall back cleanly to frosted CSS blur, render zero frames while idle, and respect reduced motion and low-GPU mode.</p>
@@ -859,7 +930,7 @@ export function LandingPage({
         </div>
       </section>
 
-      {/* 7. Downloads with Platform Install Tabs */}
+      {/* 7. Repeated Download CTA + Platform Install Tabs above FAQ */}
       <section className="gate-section gate-section-tabs" data-reveal="true">
         <div className="gate-head">
           <div>
@@ -867,21 +938,37 @@ export function LandingPage({
             <p>Windows 10 or 11, macOS 14.6 or newer, or Linux (.deb, .rpm, AppImage, .tar.gz).</p>
           </div>
           <div className="os-tabs" role="tablist" aria-label="Install steps by platform">
-            {(Object.keys(OS_NAMES) as DesktopOs[]).map((o) => (
-              <button
-                key={o}
-                type="button"
-                role="tab"
-                aria-selected={installOs === o}
-                className={`os-tab${installOs === o ? " is-active" : ""}`}
-                onClick={() => setInstallOs(o)}
-              >
-                {OS_NAMES[o]}
-              </button>
-            ))}
+            {OS_LIST.map((o) => {
+              const selected = installOs === o;
+              return (
+                <button
+                  key={o}
+                  ref={(el) => {
+                    osTabRefs.current[o] = el;
+                  }}
+                  id={`os-tab-${o}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls="os-panel"
+                  tabIndex={selected ? 0 : -1}
+                  className={`os-tab${selected ? " is-active" : ""}`}
+                  onClick={() => setInstallOs(o)}
+                  onKeyDown={(e) => onOsTabKeyDown(e, o)}
+                >
+                  {OS_NAMES[o]}
+                </button>
+              );
+            })}
           </div>
         </div>
-        <div className="os-steps" role="tabpanel">
+        <div
+          id="os-panel"
+          className="os-steps"
+          role="tabpanel"
+          aria-labelledby={`os-tab-${installOs}`}
+          tabIndex={0}
+        >
           {installOs === "windows" && (
             <p>Run <code>Lumos-Windows-Setup.exe</code>, launch Lumos, and play music in Spotify, Chrome, Edge, or VLC. In-app updates are signed automatically.</p>
           )}
@@ -894,16 +981,23 @@ export function LandingPage({
           <div className="row">
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary btn-pill"
               onClick={() => navigate(`/download?os=${installOs}&get`)}
             >
               Download for {OS_NAMES[installOs]}
+            </button>
+            <button
+              type="button"
+              className="btn btn-pill"
+              onClick={() => navigate("/listen")}
+            >
+              Try the web player
             </button>
           </div>
         </div>
       </section>
 
-      {/* 8. FAQ Accordion (smooth height) */}
+      {/* 8. FAQ Accordion (single open, rotating icon, smooth height) */}
       <section className="section-block" data-reveal="true">
         <div className="section-head">
           <h2>Questions</h2>
@@ -914,6 +1008,7 @@ export function LandingPage({
             return (
               <div key={item.q} className={`card faq-item${isOpen ? " is-open" : ""}`}>
                 <button
+                  id={`faq-trigger-${i}`}
                   type="button"
                   className="faq-trigger"
                   aria-expanded={isOpen}
@@ -921,9 +1016,19 @@ export function LandingPage({
                   onClick={() => setOpenFaq(isOpen ? null : i)}
                 >
                   <span>{item.q}</span>
-                  <span className="faq-plus" aria-hidden="true">+</span>
+                  <span className="faq-plus" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </span>
                 </button>
-                <div id={`faq-panel-${i}`} className="faq-panel" role="region">
+                <div
+                  id={`faq-panel-${i}`}
+                  className="faq-panel"
+                  role="region"
+                  aria-labelledby={`faq-trigger-${i}`}
+                  aria-hidden={!isOpen}
+                >
                   <div className="faq-inner">
                     <p>{item.a}</p>
                   </div>

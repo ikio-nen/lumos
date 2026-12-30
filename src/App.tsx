@@ -39,6 +39,8 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("lumos:theme", theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "light" ? "#f5f4f0" : "#080809");
   }, [theme]);
 
   const toggleTheme = () => {
@@ -81,20 +83,6 @@ export default function App() {
     "--accent-3": accent[2] ?? "#e8d8f5",
   } as CSSProperties;
 
-  const link = (href: Route, label: string) => (
-    <a
-      href={href}
-      className={route === href ? "active" : ""}
-      aria-current={route === href ? "page" : undefined}
-      onClick={(e) => {
-        e.preventDefault();
-        navigate(href);
-      }}
-    >
-      {label}
-    </a>
-  );
-
   return (
     <div className="app-root" style={rimStyle}>
       <div
@@ -108,41 +96,94 @@ export default function App() {
         <div className="ar-rim" />
       </div>
       {wiping && <div className={`theme-wipe to-${wiping}`} aria-hidden="true" />}
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
       <div className="shell">
-        <header className={`nav-sticky${scrolled ? " is-scrolled" : ""}`}>
+        <header className={`nav-sticky nav-fixed${scrolled ? " is-scrolled" : ""}`}>
           <div className="nav nav-segmented">
             <a
               href="/"
-              className="brand"
+              className="brand nav-cell nav-cell-brand"
               onClick={(e) => {
                 e.preventDefault();
                 navigate("/");
               }}
             >
               <img src="/icon.svg" alt="" />
-              Lumos
+              <span>Lumos</span>
             </a>
             <nav className="nav-links" aria-label="Primary">
-              {link("/download", "Download")}
-              {link("/listen", "Listen")}
-              {link("/docs", "Docs")}
-              {link("/login", user ? (user.displayName || user.email.split("@")[0]) : "Sign in")}
+              <a
+                href="/listen"
+                className={`nav-cell${route === "/listen" ? " active" : ""}`}
+                aria-current={route === "/listen" ? "page" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("/listen");
+                }}
+              >
+                Listen
+              </a>
+              <a
+                href="/docs"
+                className={`nav-cell${route === "/docs" ? " active" : ""}`}
+                aria-current={route === "/docs" ? "page" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("/docs");
+                }}
+              >
+                Docs
+              </a>
+              <a
+                href="/login"
+                className={`nav-cell${route === "/login" ? " active" : ""}`}
+                aria-current={route === "/login" ? "page" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("/login");
+                }}
+              >
+                {user ? (user.displayName || user.email.split("@")[0]) : "Sign in"}
+              </a>
+              <a
+                href="/download"
+                className={`nav-cell nav-cell-download${route === "/download" ? " active" : ""}`}
+                aria-current={route === "/download" ? "page" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("/download");
+                }}
+              >
+                <span className="nav-sweep-label">Download</span>
+              </a>
               <button
                 type="button"
                 role="switch"
                 aria-checked={theme === "light"}
                 aria-label="Light theme"
                 title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-                className="theme-toggle"
+                className="theme-toggle nav-cell nav-cell-theme"
                 onClick={toggleTheme}
               >
-                {theme === "light" ? "Dark" : "Light"}
+                {theme === "light" ? (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                  </svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                  </svg>
+                )}
+                <span className="theme-toggle-text">{theme === "light" ? "Dark" : "Light"}</span>
               </button>
             </nav>
           </div>
         </header>
 
-        <main className={`main${route === "/" ? " main-landing" : ""}`}>
+        <main id="main-content" className={`main${route === "/" ? " main-landing" : ""}`} tabIndex={-1}>
           {route === "/" && (
             <LandingPage onPalette={setAccent} onPlayingChange={setIntense} />
           )}
