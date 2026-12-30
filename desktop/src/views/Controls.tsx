@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ArtCanvasBackdrop, COVER_STYLE_PILLS, type CanvasCoverMode } from "../components/ArtCanvasBackdrop";
 import { Glow } from "../components/Glow";
+import { LinesDrawer } from "../components/LinesDrawer";
 import { LockPlayer } from "../components/LockPlayer";
 import { Lyrics } from "../components/Lyrics";
 import { Cover, PlayButtons, Progress } from "../components/Player";
@@ -68,6 +69,9 @@ export function ControlsView() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetTab, setSheetTab] = useState<SheetTab>("lyrics");
   const [stylesOpen, setStylesOpen] = useState(false);
+  const [linesOpen, setLinesOpen] = useState(false);
+  const [controlsAwake, setControlsAwake] = useState(true);
+  const idleTimerRef = useRef<number | null>(null);
   const [locked, setLocked] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareLeft, setCompareLeft] = useState<"glass" | CanvasCoverMode>("glass");
@@ -201,6 +205,9 @@ export function ControlsView() {
         if (sheetOpen) {
           e.preventDefault();
           setSheetOpen(false);
+        } else if (linesOpen) {
+          e.preventDefault();
+          setLinesOpen(false);
         } else if (stylesOpen) {
           e.preventDefault();
           setStylesOpen(false);
@@ -227,7 +234,13 @@ export function ControlsView() {
       } else if (k === "s") {
         e.preventDefault();
         setSheetOpen(false);
+        setLinesOpen(false);
         setStylesOpen((v) => !v);
+      } else if (k === "a") {
+        e.preventDefault();
+        setSheetOpen(false);
+        setStylesOpen(false);
+        setLinesOpen((v) => !v);
       } else if (k === "l") {
         e.preventDefault();
         if (sheetOpen) setSheetOpen(false);
@@ -294,6 +307,32 @@ export function ControlsView() {
     "--art-card-opacity": String(settings.artCardOpacity),
   } as CSSProperties;
 
+  const wakeControls = useCallback(() => {
+    setControlsAwake(true);
+    if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+    if (player.playing && settings.hideControlsPlaying && !sheetOpen && !stylesOpen && !linesOpen && !compareOpen && !locked && tourStep === null) {
+      idleTimerRef.current = window.setTimeout(() => setControlsAwake(false), 3200);
+    }
+  }, [player.playing, settings.hideControlsPlaying, sheetOpen, stylesOpen, linesOpen, compareOpen, locked, tourStep]);
+
+  useEffect(() => {
+    wakeControls();
+    return () => {
+      if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+    };
+  }, [wakeControls]);
+
+  const controlsHidden =
+    player.playing &&
+    settings.hideControlsPlaying &&
+    !controlsAwake &&
+    !sheetOpen &&
+    !stylesOpen &&
+    !linesOpen &&
+    !compareOpen &&
+    !locked &&
+    tourStep === null;
+
   return (
     <>
       {/* Stays mounted in both views so local audio playback never interrupts. */}
@@ -306,10 +345,14 @@ export function ControlsView() {
       ) : (
         <div
           ref={rootRef}
-          className={`pf-shell stage-blackout is-awake ${lyricColorClass(settings)} backdrop-${mode}${view.reduceMotion ? " still" : ""}`}
+          className={`pf-shell stage-blackout ${controlsHidden ? "is-idle" : "is-awake"} ${lyricColorClass(settings)} backdrop-${mode}${view.reduceMotion ? " still" : ""}`}
           style={themeVars}
+          onMouseMove={wakeControls}
+          onPointerDown={wakeControls}
           onClick={(e) => {
+            wakeControls();
             if (stylesOpen && e.target === e.currentTarget) setStylesOpen(false);
+            if (linesOpen && e.target === e.currentTarget) setLinesOpen(false);
           }}
         >
           {/* Fullscreen blurred & darkened album art backdrop */}
@@ -430,12 +473,29 @@ export function ControlsView() {
                 title="Lyric styles (S)"
                 onClick={() => {
                   setSheetOpen(false);
+                  setLinesOpen(false);
                   setStylesOpen((v) => !v);
                 }}
               >
                 <Icon name="lyrics" size={15} />
                 <span>Style</span>
               </button>
+
+              {lines.length > 0 && (
+                <button
+                  type="button"
+                  className={`pf-pill${linesOpen ? " is-active" : ""}`}
+                  aria-expanded={linesOpen}
+                  title="All lyric lines (A)"
+                  onClick={() => {
+                    setSheetOpen(false);
+                    setStylesOpen(false);
+                    setLinesOpen((v) => !v);
+                  }}
+                >
+                  <span>Lines</span>
+                </button>
+              )}
 
               <button
                 ref={settingsPillRef}
@@ -594,6 +654,19 @@ export function ControlsView() {
               activeStyle={activeStyle}
               onSelectStyle={(style) => patch({ lyricStyle: style })}
               onClose={() => setStylesOpen(false)}
+            />
+          )}
+
+          {linesOpen && !locked && (
+            <LinesDrawer
+              lines={lines}
+              index={idx}
+              canSeek={Boolean(player.seek)}
+              onSeek={(sec) => {
+                player.seek?.(sec);
+                setLinesOpen(false);
+              }}
+              onClose={() => setLinesOpen(false)}
             />
           )}
 

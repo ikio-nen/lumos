@@ -13,6 +13,12 @@ export type LyricStyle =
   | "constellation"
   | "stack"
   | "convo"
+  | "visual"
+  | "magnetic-rose"
+  | "record"
+  | "wall"
+  | "butter"
+  | "codestyle"
   | "off";
 export type GlowPreset = "thin" | "medium" | "thick";
 export type StageBackdropMode = "auto" | "dark" | "haze";

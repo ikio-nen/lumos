@@ -32,6 +32,12 @@ export const STYLES: Option<LyricStyle>[] = [
   { id: "constellation", label: "Stars", hint: "Words on a star map" },
   { id: "stack", label: "Stack", hint: "Tilted word cards" },
   { id: "convo", label: "Convo", hint: "DM chat bubbles" },
+  { id: "visual", label: "Visual", hint: "Fisheye words & icons" },
+  { id: "magnetic-rose", label: "Rose", hint: "Dot rose parts from cursor" },
+  { id: "record", label: "Record", hint: "Spinning dot vinyl" },
+  { id: "wall", label: "Wall", hint: "Rising song wall" },
+  { id: "butter", label: "Butter", hint: "Gliding sheen & icons" },
+  { id: "codestyle", label: "Code", hint: "Typed monospace & cursor" },
   { id: "off", label: "Off", hint: "Glow only" },
 ];
 
