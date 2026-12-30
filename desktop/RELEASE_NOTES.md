@@ -1,14 +1,11 @@
-## Lumos 0.3.8
+## Lumos 0.3.9
 
-### Highlights
-- **Player-first desktop redesign**: Full-bleed album art backdrop, huge centered lyrics, minimal top glass pills, sleek pill-shaped bottom control dock, and a floating glass Settings sheet (`Lyrics`, `Glow`, `Song`, `Settings`) replacing the old sidebar dashboard.
-- **Shared-context WebGL2 Liquid Glass system**: Optical SDF rounded-rect bevels, refraction, chromatic aberration, Fresnel highlights, and CSS `backdrop-filter` fallback with `clear`, `frosted`, `dark`, `button`, and `dome` presets, DPR cap 2, and zero idle rAF ticks.
-- **Smooth feathered edge gradients everywhere**: Replaced sharp border bars across Backlit, rim, pulse, orbit, onboarding guide previews, and Glow settings cards with seamless atmospheric gradients.
-- **6 new expressive lyric styles & word icons**: Added **Visual** (fisheye active pill + inline local SVG icons), **Rose** (swaying dot-matrix rose parting from pointer), **Record** (spinning dotted vinyl), **Wall** (rising song wall), **Butter** (gliding sheen & icons), and **Code** (syntax-tinted monospace with blinking red cursor), all with bespoke `StyleDrawer` thumbnails.
-- **Interactive Codestyle & cached cover styles**: Per-track LRU caching for **Original**, **Microdots**, **Codestyle**, **Headliner**, and **Stitch**, draggable two-style comparison split, and live cursor ripple/glyph scrambling on **Codestyle**.
-- **Built-in Sample Play, Lock Player & All Lines drawer**: Click **Try sample** on the idle screen to preview `Midnight Glass` instantly (synced bullets `•`, word icons, instrumental breaks `♪`), switch to **Lock** player (large bold clock, circular glass controls, vertical slider), or press **`A`** for the timestamped **All lines** slide-over drawer.
-- **Backlit bullet sync & rendering fixes**: Beat/word-timed pulse glow on `•` bullets, pause/resume drift fixes, RTL (`dir="auto"`) handling, long-line wrap clamps, and MIT `VedSoni-dev/backlit` attribution preserved.
-- **Bold & minimal web portal polish**: Segmented hairline header, giant `Lumos` wordmark, rounded hero media with `Play preview` overlay, Dark/Light 600ms theme wipe, staggered feature cards, WAI-ARIA OS install tabs, single-open FAQ accordion, and WCAG 2.2 AA contrast fixes.
+### Fixes & Improvements
+- **Seamless zero-bar edge glow**: Fixed `Edges` (spectrum) mode and removed hard `min` opacity clamps on `.rim`, `.bl-edge`, and `.rim-orbit` so **Edge bar opacity: 0%** truly removes the border bar across both the preview and live screen edges. All glow modes now render soft, feathered ambient gradients.
+- **Toggleable cover style bar in full screen**: The `Original / Microdots / Codestyle / Headliner / Stitch` bar is now hidden by default and opens cleanly via the new image icon button in the full-screen dock (and auto-hides whenever a popover or drawer opens so it never overlaps controls).
+- **Uncropped full-screen album art**: Square and portrait covers now scale cleanly to fit the screen without cropping, while blurred album art and extracted dominant-color gradients fill the surrounding frame seamlessly.
+- **Full-screen Lyrics font picker**: Added a direct **Lyrics font** selector inside both **Light and lyrics** and **Lyric styles** in full screen so fonts can be switched immediately without hunting inside collapsed options.
+- **Removed extra experimental lyric styles**: Removed `Visual`, `Rose`, `Record`, `Wall`, `Butter`, and `Code` (keeping the classic core styles and migrating any saved selection cleanly back to `Sing`/`Vinyl`/`Scroll`).
 
 ### Downloads
 - **Windows (10/11, 64-bit)**: `Lumos-Windows-Setup.exe` (signed in-app updates supported)

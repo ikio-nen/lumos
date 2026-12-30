@@ -1,6 +1,6 @@
 // Minimal "Light and lyrics" popover matching backlit's calm dark-room controls.
-import { GLOW_PRESETS, LYRIC_ALIGNS, BACKDROPS, STYLES, type StagePrefs } from "../lib/options";
-import { GLOW_PRESET_SIZES, type AppSettings, type LyricStyle } from "../types";
+import { BACKDROPS, FONTS, GLOW_PRESETS, LYRIC_ALIGNS, STYLES, type StagePrefs } from "../lib/options";
+import { GLOW_PRESET_SIZES, type AppSettings, type FontPack, type LyricStyle } from "../types";
 import { BackdropGroups, FontChoice, GlowModeChoice, LyricColorChoice, PaletteChoice } from "./Look";
 import { Button, Choice, Group, Icon, Slider, Switch } from "./ui";
 
@@ -85,6 +85,22 @@ export function LightPopover({
           text={`${Math.round(settings.stageBgOpacity * 100)}%`}
           onChange={(stageBgOpacity) => patch({ stageBgOpacity })}
         />
+      </div>
+
+      <div className="lp-section">
+        <span className="lp-eyebrow">Lyrics font</span>
+        <select
+          className="ui-select lp-font-select"
+          aria-label="Lyrics font"
+          value={settings.fontPack}
+          onChange={(e) => patch({ fontPack: e.target.value as FontPack })}
+        >
+          {FONTS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.label}{f.hint ? ` — ${f.hint}` : ""}
+            </option>
+          ))}
+        </select>
       </div>
 
       <button type="button" className="lp-styles-btn" onClick={onOpenStyles}>

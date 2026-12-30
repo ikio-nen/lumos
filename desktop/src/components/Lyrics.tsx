@@ -9,7 +9,6 @@ import { fontFor } from "../lib/songFont";
 import type { FontPack, LyricAlign, LyricPosition, LyricStyle } from "../types";
 
 import { Lyrics as BacklitLyrics, type StyleId as BacklitStyleId } from "./BacklitLyrics";
-import { ExtraLyrics } from "./ExtraLyrics";
 
 function contrastInk(hex: string): string {
   const clean = hex.replace("#", "").trim();
@@ -33,15 +32,6 @@ const BACKLIT_STYLES = new Set<string>([
   "cutout",
   "film",
   "drop",
-]);
-
-const EXTRA_STYLES = new Set<string>([
-  "visual",
-  "magnetic-rose",
-  "record",
-  "wall",
-  "butter",
-  "codestyle",
 ]);
 
 /** Deterministic PRNG (mulberry32) so randomized layouts stay stable during a line. */
@@ -182,37 +172,6 @@ export function Lyrics({
           playing={playing}
           align={align ?? "center"}
           now={nowFn}
-        />
-      </div>
-    );
-  }
-
-  if (EXTRA_STYLES.has(activeStyle)) {
-    const c0 = accent ?? "#b06cd9";
-    const c1 = accentSecondary ?? c0;
-    return (
-      <div
-        className={`backlit-host ${posClass} ${alignClass} ${fpOverrideClass}`.trim()}
-        style={{
-          width: "100%",
-          height: "100%",
-          transform: offsetX || offsetY ? `translate(${offsetX}vw, ${offsetY}vh)` : undefined,
-        }}
-        data-active-style={activeStyle}
-        data-font-pack={fontPack}
-        data-mix={mixAttr}
-      >
-        {meta && <div className="chip backlit-meta-chip">{meta}</div>}
-        <ExtraLyrics
-          style={activeStyle as "visual" | "magnetic-rose" | "record" | "wall" | "butter" | "codestyle"}
-          lines={lines}
-          index={index}
-          sung={sung}
-          accent={c0}
-          accentSecondary={c1}
-          artUrl={artUrl}
-          playing={playing}
-          scale={scale}
         />
       </div>
     );

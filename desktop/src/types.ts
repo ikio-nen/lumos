@@ -13,12 +13,6 @@ export type LyricStyle =
   | "constellation"
   | "stack"
   | "convo"
-  | "visual"
-  | "magnetic-rose"
-  | "record"
-  | "wall"
-  | "butter"
-  | "codestyle"
   | "off";
 export type GlowPreset = "thin" | "medium" | "thick";
 export type StageBackdropMode = "auto" | "dark" | "haze";
@@ -209,6 +203,12 @@ const STYLE_ALIASES: Record<string, LyricStyle> = {
   karaoke: "sing",
   big: "sing",
   bubbles: "thread",
+  visual: "sing",
+  "magnetic-rose": "sing",
+  record: "vinyl",
+  wall: "scroll",
+  butter: "sing",
+  codestyle: "sing",
 };
 
 /** Migrate v1 (or unversioned) saved settings once so the old thick frame never persists. */

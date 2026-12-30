@@ -91,6 +91,7 @@ export function StageView({
   );
   const [awake, setAwake] = useState(true);
   const [panel, setPanel] = useState<"styles" | "light" | "keys" | null>(null);
+  const [coverBarOpen, setCoverBarOpen] = useState(false);
   const [locked, setLocked] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareLeft, setCompareLeft] = useState<"glass" | CanvasCoverMode>("glass");
@@ -256,7 +257,14 @@ export function StageView({
     >
       {showHaze && player.art && (
         <div className={`stage-haze-bg${mode === "haze" ? " is-lush" : " is-subtle"}`} aria-hidden="true">
-          <img key={player.art} src={player.art} alt="" />
+          <div
+            className="stage-art-gradient-fill"
+            style={{
+              background: `radial-gradient(ellipse 80% 80% at 18% 22%, ${glowColors[0]}66, transparent 70%), radial-gradient(ellipse 75% 75% at 84% 78%, ${glowColors[1] ?? glowColors[0]}55, transparent 72%), #050507`,
+            }}
+          />
+          <img className="stage-haze-fill" src={player.art} alt="" />
+          <img key={player.art} className="stage-haze-art" src={player.art} alt="" />
           <div className="stage-haze-scrim" />
         </div>
       )}
@@ -436,7 +444,7 @@ export function StageView({
         </aside>
       )}
 
-      {player.art && controlsVisible && !locked && !compareOpen && (
+      {player.art && coverBarOpen && controlsVisible && !panel && !locked && !compareOpen && (
         <div className="stage-ui cover-style-bar is-stage" role="radiogroup" aria-label="Cover styles">
           {COVER_STYLE_PILLS.map((p) => {
             const active = prefs.backdrop === p.id;
@@ -562,6 +570,21 @@ export function StageView({
             onClick={() => setPanel(panel === "light" ? null : "light")}
           >
             <Icon name="settings" size={16} />
+          </button>
+
+          <button
+            type="button"
+            className={`dock-icon-btn${coverBarOpen ? " is-active" : ""}`}
+            aria-pressed={coverBarOpen}
+            aria-label="Cover styles"
+            title="Toggle cover styles bar"
+            disabled={!player.art}
+            onClick={() => {
+              setPanel(null);
+              setCoverBarOpen((v) => !v);
+            }}
+          >
+            <Icon name="image" size={16} />
           </button>
 
           <button

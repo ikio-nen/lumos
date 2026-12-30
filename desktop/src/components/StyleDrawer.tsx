@@ -1,8 +1,8 @@
 // Horizontal visual Lyric Styles Picker Drawer anchored above the Stage Mode dock.
 import { useId, useRef, type CSSProperties } from "react";
 import { useGlassSurface } from "../lib/liquidGlass";
-import { LYRIC_ALIGNS, STAGE_BACKDROPS, STYLES } from "../lib/options";
-import type { AppSettings, LyricStyle } from "../types";
+import { FONTS, LYRIC_ALIGNS, STAGE_BACKDROPS, STYLES } from "../lib/options";
+import type { AppSettings, FontPack, LyricStyle } from "../types";
 import { Swatch, type StyleId } from "./BacklitLyrics";
 import { Button, Choice, Switch } from "./ui";
 
@@ -68,65 +68,6 @@ function StyleThumb({ id }: { id: Exclude<LyricStyle, "off"> }) {
           </span>
           <span className="row r">
             <i className="dm me" />
-          </span>
-        </div>
-      );
-    case "visual":
-      return (
-        <div className="sd-thumb sd-t-visual" aria-hidden="true">
-          <span className="v-chip">★ sky</span>
-          <span className="v-dim">moon • glow</span>
-        </div>
-      );
-    case "magnetic-rose":
-      return (
-        <div className="sd-thumb sd-t-rose" aria-hidden="true">
-          <svg viewBox="0 0 80 42">
-            <circle cx="40" cy="21" r="14" className="r-ring" />
-            <circle cx="32" cy="18" r="2.2" />
-            <circle cx="48" cy="18" r="2.2" />
-            <circle cx="40" cy="13" r="2.4" className="lit" />
-            <circle cx="40" cy="29" r="2" />
-            <circle cx="26" cy="25" r="1.6" />
-            <circle cx="54" cy="25" r="1.6" />
-          </svg>
-        </div>
-      );
-    case "record":
-      return (
-        <div className="sd-thumb sd-t-record" aria-hidden="true">
-          <span className="rec-disc">
-            <i />
-          </span>
-          <span className="rec-lines">
-            <em className="lit" />
-            <em />
-          </span>
-        </div>
-      );
-    case "wall":
-      return (
-        <div className="sd-thumb sd-t-wall" aria-hidden="true">
-          <i className="w-dim">quiet light</i>
-          <i className="w-now">SING NOW</i>
-          <i className="w-dim">on the wall</i>
-        </div>
-      );
-    case "butter":
-      return (
-        <div className="sd-thumb sd-t-butter" aria-hidden="true">
-          <span className="b-word">♪</span>
-          <span className="b-glow">glide</span>
-          <span className="b-dim">soft</span>
-        </div>
-      );
-    case "codestyle":
-      return (
-        <div className="sd-thumb sd-t-code" aria-hidden="true">
-          <span className="c-meta">const line =</span>
-          <span className="c-text">
-            "hello"
-            <i className="c-cur" />
           </span>
         </div>
       );
@@ -229,6 +170,22 @@ export function StyleDrawer({
           />
           <output>{Math.round(settings.lyricSize * 100)}%</output>
         </label>
+
+        <div className="sd-control-group">
+          <span className="sd-control-label">Font</span>
+          <select
+            className="ui-select sd-font-select"
+            aria-label="Lyrics font"
+            value={settings.fontPack}
+            onChange={(e) => patch({ fontPack: e.target.value as FontPack })}
+          >
+            {FONTS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <div className="sd-control-group">
           <span className="sd-control-label">Align</span>

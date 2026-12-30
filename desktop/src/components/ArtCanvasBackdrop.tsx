@@ -63,26 +63,51 @@ function renderToOffscreen(
   const cols = Math.max(1, Math.ceil(w / cell));
   const rows = Math.max(1, Math.ceil(h / cell));
 
-  const sample = document.createElement("canvas");
-  sample.width = cols;
-  sample.height = rows;
-  const og = sample.getContext("2d", { willReadFrequently: true });
+  // First fill the entire canvas with a smooth, album-matched ambient gradient wash
+  // so square/portrait covers never crop or leave stark black bars on widescreen monitors.
+  const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
+  const screenRatio = w / Math.max(1, h);
+  let dw = w;
+  let dh = h;
+  let dx = 0;
+  let dy = 0;
+  if (imgRatio > screenRatio) {
+    dh = w / imgRatio;
+    dy = (h - dh) / 2;
+  } else {
+    dw = h * imgRatio;
+    dx = (w - dw) / 2;
+  }
+
+  // Paint a soft full-bleed base sample canvas: blurred album colors fill empty flanks,
+  // full uncropped album art sits cleanly centered at full screen height/width.
+  const comp = document.createElement("canvas");
+  comp.width = cols;
+  comp.height = rows;
+  const og = comp.getContext("2d", { willReadFrequently: true });
   if (!og) return null;
 
-  const imgRatio = img.naturalWidth / img.naturalHeight;
-  const screenRatio = cols / rows;
-  let sx = 0;
-  let sy = 0;
-  let sw = img.naturalWidth;
-  let sh = img.naturalHeight;
-  if (imgRatio > screenRatio) {
-    sw = img.naturalHeight * screenRatio;
-    sx = (img.naturalWidth - sw) / 2;
-  } else {
-    sh = img.naturalWidth / screenRatio;
-    sy = (img.naturalHeight - sh) * 0.25;
-  }
-  og.drawImage(img, sx, sy, sw, sh, 0, 0, cols, rows);
+  // Fill background with ambient album color gradient
+  const bgGrad = og.createLinearGradient(0, 0, cols, rows);
+  bgGrad.addColorStop(0, accentA);
+  bgGrad.addColorStop(0.55, "#090910");
+  bgGrad.addColorStop(1, accentB);
+  og.fillStyle = bgGrad;
+  og.fillRect(0, 0, cols, rows);
+
+  // Softly stretch blurred edge colors across full frame
+  og.save();
+  og.globalAlpha = 0.55;
+  og.filter = "blur(6px)";
+  og.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, -2, -2, cols + 4, rows + 4);
+  og.restore();
+
+  // Draw the full uncropped album cover centered (contain-fit)
+  const cxDraw = (dx / Math.max(1, w)) * cols;
+  const cyDraw = (dy / Math.max(1, h)) * rows;
+  const cwDraw = (dw / Math.max(1, w)) * cols;
+  const chDraw = (dh / Math.max(1, h)) * rows;
+  og.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, cxDraw, cyDraw, cwDraw, chDraw);
 
   let px: Uint8ClampedArray;
   try {
@@ -100,9 +125,23 @@ function renderToOffscreen(
   };
 
   if (mode === "headliner") {
+    // Full-screen blurred album gradient fill behind uncropped centered cover
+    const fullGrad = ctx.createRadialGradient(w * 0.25, h * 0.25, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+    fullGrad.addColorStop(0, accentA);
+    fullGrad.addColorStop(0.55, "rgba(8,8,14,0.92)");
+    fullGrad.addColorStop(1, accentB);
+    ctx.fillStyle = fullGrad;
+    ctx.fillRect(0, 0, w, h);
+
     ctx.save();
-    ctx.globalAlpha = 0.74;
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+    ctx.globalAlpha = 0.42;
+    ctx.filter = "blur(36px) saturate(1.3)";
+    ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, -40, -40, w + 80, h + 80);
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha = 0.76;
+    ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, dx, dy, dw, dh);
     ctx.restore();
     const shade = ctx.createLinearGradient(0, 0, 0, h);
     shade.addColorStop(0, "rgba(4,4,8,0.44)");
