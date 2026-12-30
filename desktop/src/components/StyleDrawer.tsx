@@ -71,6 +71,65 @@ function StyleThumb({ id }: { id: Exclude<LyricStyle, "off"> }) {
           </span>
         </div>
       );
+    case "visual":
+      return (
+        <div className="sd-thumb sd-t-visual" aria-hidden="true">
+          <span className="v-chip">★ sky</span>
+          <span className="v-dim">moon • glow</span>
+        </div>
+      );
+    case "magnetic-rose":
+      return (
+        <div className="sd-thumb sd-t-rose" aria-hidden="true">
+          <svg viewBox="0 0 80 42">
+            <circle cx="40" cy="21" r="14" className="r-ring" />
+            <circle cx="32" cy="18" r="2.2" />
+            <circle cx="48" cy="18" r="2.2" />
+            <circle cx="40" cy="13" r="2.4" className="lit" />
+            <circle cx="40" cy="29" r="2" />
+            <circle cx="26" cy="25" r="1.6" />
+            <circle cx="54" cy="25" r="1.6" />
+          </svg>
+        </div>
+      );
+    case "record":
+      return (
+        <div className="sd-thumb sd-t-record" aria-hidden="true">
+          <span className="rec-disc">
+            <i />
+          </span>
+          <span className="rec-lines">
+            <em className="lit" />
+            <em />
+          </span>
+        </div>
+      );
+    case "wall":
+      return (
+        <div className="sd-thumb sd-t-wall" aria-hidden="true">
+          <i className="w-dim">quiet light</i>
+          <i className="w-now">SING NOW</i>
+          <i className="w-dim">on the wall</i>
+        </div>
+      );
+    case "butter":
+      return (
+        <div className="sd-thumb sd-t-butter" aria-hidden="true">
+          <span className="b-word">♪</span>
+          <span className="b-glow">glide</span>
+          <span className="b-dim">soft</span>
+        </div>
+      );
+    case "codestyle":
+      return (
+        <div className="sd-thumb sd-t-code" aria-hidden="true">
+          <span className="c-meta">const line =</span>
+          <span className="c-text">
+            "hello"
+            <i className="c-cur" />
+          </span>
+        </div>
+      );
     default:
       return null;
   }

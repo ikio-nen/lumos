@@ -4219,3 +4219,230 @@ kbd {
     border-radius: 24px;
   }
 }
+
+/* Fix #1: Perfect circular play button (no oval squish from min-height) */
+.ui-button.is-round,
+.dock-transport .ui-button.is-round,
+.pf-shell .ui-button.is-round {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+/* Fix #2: Clean StyleDrawer padding, Backdrop row alignment & scrollbar polish */
+.stage-style-drawer .sd-head {
+  padding-right: 4px;
+}
+.stage-style-drawer .sd-strip {
+  padding-right: 12px;
+  padding-bottom: 10px;
+}
+.stage-style-drawer .sd-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.stage-style-drawer .sd-control-group .ui-choice {
+  gap: 4px;
+}
+.stage-style-drawer .sd-control-group .ui-choice label {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.stage-style-drawer .sd-control-group .ui-choice label:has(:checked) {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.88);
+  color: #ffffff;
+}
+
+/* Fix #3: Bespoke thumbnails for Visual, Rose, Record, Wall, Butter, Code */
+.sd-t-visual,
+.sd-t-record,
+.sd-t-wall,
+.sd-t-butter,
+.sd-t-code {
+  height: 88px;
+}
+.sd-t-rose {
+  height: 88px;
+}
+.sd-t-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.sd-t-visual .v-chip {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: #f4f2ee;
+  color: #0b0b0f;
+}
+.sd-t-visual .v-dim {
+  font-size: 10px;
+  color: rgba(244, 242, 238, 0.5);
+}
+.sd-t-rose svg {
+  width: 100%;
+  height: 100%;
+}
+.sd-t-rose .r-ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--c-a) 40%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.sd-t-rose circle {
+  fill: color-mix(in srgb, var(--c-a) 75%, #fff);
+}
+.sd-t-rose circle.lit {
+  fill: #ff5ca8;
+}
+.sd-t-record {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.sd-t-record .rec-disc {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px dotted rgba(255, 255, 255, 0.55);
+  background: radial-gradient(circle, var(--c-a) 0%, var(--c-a) 28%, #0c0c12 30%, #0c0c12 100%);
+  display: grid;
+  place-items: center;
+}
+.sd-t-record .rec-lines {
+  display: grid;
+  gap: 5px;
+}
+.sd-t-record .rec-lines em {
+  display: block;
+  width: 44px;
+  height: 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.sd-t-record .rec-lines em.lit {
+  background: #fff;
+  width: 58px;
+}
+.sd-t-wall {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-style: normal;
+}
+.sd-t-wall i {
+  font-style: normal;
+  line-height: 1.1;
+}
+.sd-t-wall .w-dim {
+  font-size: 9px;
+  color: rgba(244, 242, 238, 0.36);
+}
+.sd-t-wall .w-now {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  color: #fff;
+}
+.sd-t-butter {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 800;
+}
+.sd-t-butter .b-word {
+  font-size: 14px;
+  color: var(--c-a);
+}
+.sd-t-butter .b-glow {
+  font-size: 16px;
+  color: #fff;
+  text-shadow: 0 0 12px var(--c-a);
+}
+.sd-t-butter .b-dim {
+  font-size: 14px;
+  color: rgba(244, 242, 238, 0.32);
+}
+.sd-t-code {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  padding-inline: 12px;
+}
+.sd-t-code .c-meta {
+  font-size: 8.5px;
+  color: #c084fc;
+}
+.sd-t-code .c-text {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.sd-t-code .c-cur {
+  display: inline-block;
+  width: 2px;
+  height: 11px;
+  margin-left: 2px;
+  background: #ff4558;
+}
+
+/* WCAG 2.2 AA contrast & keyboard focus-visible polish (8px grid alignment) */
+.pf-dock .dock-meta span,
+.pl-time,
+.pf-empty p {
+  color: rgba(240, 244, 252, 0.72);
+}
+[data-theme="light"] .pf-dock .dock-meta span,
+[data-theme="light"] .pl-time,
+[data-theme="light"] .pf-empty p {
+  color: rgba(17, 17, 22, 0.72);
+}
+.sd-card:focus-visible,
+.cover-style-pill:focus-visible,
+.dock-pill:focus-visible,
+.dock-icon-btn:focus-visible,
+.dock-sync-step:focus-visible,
+.lines-drawer-row:focus-visible {
+  outline: 2px solid var(--line-selected);
+  outline-offset: 2px;
+}
+.stage-style-drawer .sd-strip::-webkit-scrollbar {
+  height: 6px;
+}
+.stage-style-drawer .sd-strip::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}

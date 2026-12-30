@@ -21,6 +21,7 @@ import { useGlassSurface } from "../lib/liquidGlass";
 import { STYLES, resolveMixStyle, useStagePrefs } from "../lib/options";
 import { OS_TEXT, PLATFORM } from "../lib/platform";
 import { useSyncedPlayback } from "../lib/playback";
+import { SAMPLE_ART, SAMPLE_COLORS, SAMPLE_DURATION, SAMPLE_LINES } from "../lib/sampleTrack";
 import { useSettings } from "../lib/useSettings";
 import { useSong } from "../lib/useSong";
 import { useUpdates } from "../lib/useUpdates";
@@ -70,6 +71,9 @@ export function ControlsView() {
   const [sheetTab, setSheetTab] = useState<SheetTab>("lyrics");
   const [stylesOpen, setStylesOpen] = useState(false);
   const [linesOpen, setLinesOpen] = useState(false);
+  const [sampleOn, setSampleOn] = useState(false);
+  const [samplePlaying, setSamplePlaying] = useState(true);
+  const [samplePos, setSamplePos] = useState(0);
   const [controlsAwake, setControlsAwake] = useState(true);
   const idleTimerRef = useRef<number | null>(null);
   const [locked, setLocked] = useState(false);
@@ -114,16 +118,67 @@ export function ControlsView() {
   });
   const overlayBefore = useRef(true);
 
-  const { player, lines, lyricsKind } = song;
-  const { idx, sung, restOpacity } = useSyncedPlayback(
+  const realPlayer = song.player;
+  const usingSample = sampleOn && !realPlayer.title;
+
+  useEffect(() => {
+    if (!usingSample || !samplePlaying) return;
+    let last = performance.now();
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      const dt = (now - last) / 1000;
+      last = now;
+      setSamplePos((prev) => (prev + dt >= SAMPLE_DURATION ? 0 : prev + dt));
+    }, 120);
+    return () => window.clearInterval(id);
+  }, [usingSample, samplePlaying]);
+
+  const sampleIdx = (() => {
+    if (!usingSample) return -1;
+    let cur = 0;
+    for (let i = 0; i < SAMPLE_LINES.length; i++) {
+      if (SAMPLE_LINES[i].t <= samplePos + 0.05) cur = i;
+      else break;
+    }
+    return cur;
+  })();
+
+  const sampleLine = sampleIdx >= 0 ? SAMPLE_LINES[sampleIdx] : null;
+  const sampleNext = sampleIdx >= 0 && sampleIdx + 1 < SAMPLE_LINES.length ? SAMPLE_LINES[sampleIdx + 1] : null;
+  const sampleWords = sampleLine ? sampleLine.text.trim().split(/\s+/).filter(Boolean).length : 0;
+  const sampleLineDur = sampleLine ? Math.max(1.5, (sampleNext ? sampleNext.t : SAMPLE_DURATION) - sampleLine.t) : 1;
+  const sampleSung = sampleLine ? Math.max(0, Math.min(sampleWords, ((samplePos - sampleLine.t) / sampleLineDur) * sampleWords)) : 0;
+
+  const samplePlayer = {
+    title: "Midnight Glass",
+    artist: "Lumos Sample",
+    art: SAMPLE_ART,
+    playing: samplePlaying,
+    duration: SAMPLE_DURATION,
+    position: () => samplePos,
+    act: (action: "prev" | "toggle" | "next") => {
+      if (action === "toggle") setSamplePlaying((p) => !p);
+      else if (action === "prev") setSamplePos((p) => Math.max(0, p - 6));
+      else if (action === "next") setSamplePos((p) => (p + 6 >= SAMPLE_DURATION ? 0 : p + 6));
+    },
+    seek: (sec: number) => setSamplePos(Math.max(0, Math.min(SAMPLE_DURATION, sec))),
+  };
+
+  const player = usingSample ? samplePlayer : realPlayer;
+  const lines = usingSample ? SAMPLE_LINES : song.lines;
+  const lyricsKind = usingSample ? "synced" : song.lyricsKind;
+  const synced = useSyncedPlayback(
     song.np,
     song.local,
-    lines,
+    song.lines,
     view,
     song.audioLevelRef,
     rootRef,
     song.audioBandsRef,
   );
+  const idx = usingSample ? sampleIdx : synced.idx;
+  const sung = usingSample ? sampleSung : synced.sung;
+  const restOpacity = usingSample ? (samplePlaying ? 0.92 : 0.48) : synced.restOpacity;
 
   const finishTour = useCallback(() => {
     setTourStep(null);
@@ -265,7 +320,8 @@ export function ControlsView() {
     return () => void unlisten.then((stop) => stop()).catch(() => {});
   }, [fullScreen, goFullScreen]);
 
-  const { glowColors, edgeColors } = glowFor(settings, song.artColors, song.artEdges);
+  const { glowColors: baseGlowColors, edgeColors } = glowFor(settings, usingSample ? SAMPLE_COLORS : song.artColors, usingSample ? null : song.artEdges);
+  const glowColors = usingSample && settings.palette === "from the art" && !settings.customRim ? SAMPLE_COLORS : baseGlowColors;
   const togglePin = () => {
     const isPinned = pinned.includes(settings.lyricStyle);
     const next = isPinned ? pinned.filter((id) => id !== settings.lyricStyle) : [...pinned, settings.lyricStyle];
@@ -428,6 +484,16 @@ export function ControlsView() {
                 <Icon name="exit" size={15} />
                 <span>Exit</span>
               </button>
+              {usingSample && (
+                <button
+                  type="button"
+                  className="pf-pill"
+                  aria-label="Stop sample playback"
+                  onClick={() => setSampleOn(false)}
+                >
+                  <span>Stop sample</span>
+                </button>
+              )}
               <div className="pf-brand-pill" aria-hidden="true">
                 <img src="/icon.svg" alt="" />
                 <span>Lumos</span>
@@ -557,6 +623,17 @@ export function ControlsView() {
                     </h1>
                     <p>{OS_TEXT.players}</p>
                     <div className="pf-empty-actions">
+                      <button
+                        type="button"
+                        className="pf-pill is-active"
+                        onClick={() => {
+                          setSamplePos(0);
+                          setSamplePlaying(true);
+                          setSampleOn(true);
+                        }}
+                      >
+                        Try sample
+                      </button>
                       <button type="button" className="pf-pill" onClick={() => openSheet("song")}>
                         Open local file
                       </button>
