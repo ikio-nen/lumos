@@ -26,8 +26,24 @@ import { WaveformMeter } from "./WaveformMeter";
 import { Button, Choice, Group, Icon, Row, Slider, Switch, type IconName } from "./ui";
 import { POSITIONS } from "../lib/options";
 import { ShortcutList } from "../views/Stage";
+import { ColorPicker } from "./ui";
 
 export type SheetTab = "lyrics" | "glow" | "song" | "settings";
+
+const GLOW_ANIM_CARDS: { id: "default" | "beat" | "idle" | "none"; label: string; hint: string; mode: AppSettings["glowMode"]; rotate: boolean; beat: number }[] = [
+  { id: "default", label: "Default", hint: "Smooth 3-layer spin", mode: "backlit", rotate: true, beat: 0.9 },
+  { id: "beat", label: "Music Sync", hint: "Reacts with each beat", mode: "pulse", rotate: true, beat: 1.3 },
+  { id: "idle", label: "Idle", hint: "Slow ambient drift", mode: "aurora", rotate: true, beat: 0.45 },
+  { id: "none", label: "None", hint: "Steady soft wash", mode: "cinema", rotate: false, beat: 0 },
+];
+
+function currentGlowAnim(s: AppSettings): "default" | "beat" | "idle" | "none" {
+  if (!s.rotateGlow && s.beatReact === 0) return "none";
+  if (s.glowMode === "pulse") return "beat";
+  if (s.glowMode === "aurora") return "idle";
+  if (s.glowMode === "cinema" && !s.rotateGlow) return "none";
+  return "default";
+}
 
 const TABS: readonly { id: SheetTab; label: string; icon: IconName }[] = [
   { id: "lyrics", label: "Lyrics", icon: "lyrics" },
@@ -71,6 +87,8 @@ export function SettingsSheet({
   overlayShown,
   onToggleOverlay,
   onOpenGuide,
+  theme,
+  onToggleTheme,
 }: {
   tab: SheetTab;
   onTab: (next: SheetTab) => void;
@@ -88,6 +106,8 @@ export function SettingsSheet({
   overlayShown: boolean;
   onToggleOverlay: (visible: boolean) => void;
   onOpenGuide: () => void;
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
 }) {
   const sheetRef = useRef<HTMLDivElement>(null);
   useGlassSurface(
@@ -251,19 +271,129 @@ export function SettingsSheet({
               </GlassCard>
 
               <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
-                <Group title="Lighting Style">
-                  <GlowModeChoice {...look} />
+                <Group title="Gradient & Animation">
+                  <div className="glow-card-row">
+                    <span className="glow-card-label">Gradient colors</span>
+                    <div className="glow-seg" role="radiogroup" aria-label="Gradient color count">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={settings.glowSingleColor}
+                        className={`glow-seg-btn${settings.glowSingleColor ? " is-active" : ""}`}
+                        onClick={() => patch({ glowSingleColor: true })}
+                      >
+                        1 Color
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!settings.glowSingleColor}
+                        className={`glow-seg-btn${!settings.glowSingleColor ? " is-active" : ""}`}
+                        onClick={() => patch({ glowSingleColor: false })}
+                      >
+                        2 Colors
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="glow-anim-grid" role="radiogroup" aria-label="Glow animation style">
+                    {GLOW_ANIM_CARDS.map((a) => {
+                      const active = currentGlowAnim(settings) === a.id;
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`glow-anim-card${active ? " is-active" : ""}`}
+                          onClick={() => patch({ glowMode: a.mode, rotateGlow: a.rotate, beatReact: a.beat })}
+                        >
+                          <span className={`glow-anim-swatch is-${a.id}`} aria-hidden="true" />
+                          <strong>{a.label}</strong>
+                          <small>{a.hint}</small>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <details className="fine-tune">
+                    <summary>All 7 lighting engines</summary>
+                    <div className="fine-tune-body">
+                      <GlowModeChoice {...look} />
+                    </div>
+                  </details>
                 </Group>
               </GlassCard>
 
               <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
-                <Group title="Colour">
-                  <PaletteChoice {...look} artColors={song.artColors} />
+                <Group title="Override Album Color">
+                  <Switch
+                    label="Override album cover colors"
+                    hint="Use your own primary & secondary edge wash colors instead of extracting from the cover."
+                    checked={settings.customRim}
+                    onChange={(customRim) => patch({ customRim })}
+                  />
+                  <div className="glow-mix-preview" aria-hidden="true">
+                    <span
+                      style={{
+                        flexGrow: settings.glowPrimaryWeight,
+                        background: settings.customRim ? settings.rimPrimary : glowColors[0],
+                      }}
+                    >
+                      Primary {settings.glowPrimaryWeight}%
+                    </span>
+                    {!settings.glowSingleColor && (
+                      <span
+                        style={{
+                          flexGrow: 100 - settings.glowPrimaryWeight,
+                          background: settings.customRim ? settings.rimSecondary : glowColors[1],
+                        }}
+                      >
+                        Secondary {100 - settings.glowPrimaryWeight}%
+                      </span>
+                    )}
+                  </div>
+                  {settings.customRim ? (
+                    <>
+                      <div className="ui-colors glow-override-wheels">
+                        <ColorPicker
+                          label={`Primary (${settings.glowPrimaryWeight}%)`}
+                          value={settings.rimPrimary}
+                          onChange={(rimPrimary) => patch({ rimPrimary })}
+                        />
+                        {!settings.glowSingleColor && (
+                          <ColorPicker
+                            label={`Secondary (${100 - settings.glowPrimaryWeight}%)`}
+                            value={settings.rimSecondary}
+                            onChange={(rimSecondary) => patch({ rimSecondary })}
+                          />
+                        )}
+                        <ColorPicker
+                          label="Rim highlight"
+                          value={settings.rimAccent}
+                          onChange={(rimAccent) => patch({ rimAccent })}
+                        />
+                      </div>
+                      {!settings.glowSingleColor && (
+                        <Slider
+                          label="Primary / Secondary balance"
+                          min={20}
+                          max={80}
+                          step={5}
+                          value={settings.glowPrimaryWeight}
+                          text={`${settings.glowPrimaryWeight}/${100 - settings.glowPrimaryWeight}`}
+                          onChange={(glowPrimaryWeight) => patch({ glowPrimaryWeight })}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <PaletteChoice {...look} artColors={song.artColors} />
+                  )}
                 </Group>
               </GlassCard>
 
               <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
-                <Group title="Brightness & Motion">
+                <Group title="Thickness & Glow">
                   <GlowPresetChoice {...look} />
                   <Slider
                     label="Brightness"
@@ -275,6 +405,15 @@ export function SettingsSheet({
                     onChange={(opacity) => patch({ opacity })}
                   />
                   <Slider
+                    label="Thickness"
+                    min={4}
+                    max={32}
+                    step={1}
+                    value={settings.glowSize}
+                    text={String(settings.glowSize)}
+                    onChange={(glowSize) => patch({ glowSize })}
+                  />
+                  <Slider
                     label="Edge bar opacity"
                     hint="Keeps the sharp border subtle (20% default) so the soft wash breathes naturally."
                     min={0}
@@ -283,15 +422,6 @@ export function SettingsSheet({
                     value={settings.edgeBarOpacity}
                     text={`${Math.round(settings.edgeBarOpacity * 100)}%`}
                     onChange={(edgeBarOpacity) => patch({ edgeBarOpacity })}
-                  />
-                  <Slider
-                    label="Thickness"
-                    min={4}
-                    max={32}
-                    step={1}
-                    value={settings.glowSize}
-                    text={String(settings.glowSize)}
-                    onChange={(glowSize) => patch({ glowSize })}
                   />
                   <Switch
                     label="Move colours around the edge"
@@ -377,6 +507,8 @@ export function SettingsSheet({
               overlayShown={overlayShown}
               onToggleOverlay={(visible) => onToggleOverlay(visible)}
               onOpenGuide={onOpenGuide}
+              theme={theme}
+              onToggleTheme={onToggleTheme}
             />
           )}
         </div>

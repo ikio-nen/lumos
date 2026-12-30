@@ -51,11 +51,20 @@ export function ControlsView() {
   const dockRef = useRef<HTMLElement>(null);
   const exitPillRef = useRef<HTMLButtonElement>(null);
   const lockPillRef = useRef<HTMLButtonElement>(null);
+  const themePillRef = useRef<HTMLButtonElement>(null);
   const stylePillRef = useRef<HTMLButtonElement>(null);
   const settingsPillRef = useRef<HTMLButtonElement>(null);
   const coverBarRef = useRef<HTMLDivElement>(null);
   const glassDisabled = view.reduceMotion || settings.gameModeLowGpu;
 
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      return localStorage.getItem("lumos:theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  const [wipeTheme, setWipeTheme] = useState<"dark" | "light" | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetTab, setSheetTab] = useState<SheetTab>("lyrics");
   const [stylesOpen, setStylesOpen] = useState(false);
@@ -67,9 +76,28 @@ export function ControlsView() {
   const [overlayShown, setOverlayShown] = useState(true);
   const [fullScreen, setFullScreen] = useState(false);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    const next = theme === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem("lumos:theme", next);
+    } catch {}
+    if (view.reduceMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setTheme(next);
+      return;
+    }
+    setWipeTheme(next);
+    window.setTimeout(() => setTheme(next), 280);
+    window.setTimeout(() => setWipeTheme(null), 620);
+  }, [theme, view.reduceMotion]);
+
   useGlassSurface(dockRef, { preset: "dark", cornerRadius: 24, opacity: 0.82, disabled: glassDisabled }, !fullScreen && !locked);
   useGlassSurface(exitPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen && !locked);
   useGlassSurface(lockPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen && !locked);
+  useGlassSurface(themePillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen && !locked);
   useGlassSurface(stylePillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen && !locked);
   useGlassSurface(settingsPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen && !locked);
   useGlassSurface(coverBarRef, { preset: "frosted", cornerRadius: 999, opacity: 0.72, disabled: glassDisabled }, !fullScreen && !locked && Boolean(song.player.art));
@@ -365,6 +393,19 @@ export function ControlsView() {
 
             <div className="pf-topbar-group">
               <button
+                ref={themePillRef}
+                type="button"
+                role="switch"
+                aria-checked={theme === "light"}
+                className="pf-pill pf-pill-icon"
+                aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+                title={theme === "light" ? "Dark theme" : "Light theme"}
+                onClick={toggleTheme}
+              >
+                <Icon name={theme === "light" ? "moon" : "sun"} size={15} />
+              </button>
+
+              <button
                 ref={lockPillRef}
                 type="button"
                 className="pf-pill"
@@ -512,7 +553,7 @@ export function ControlsView() {
                     className={`cover-style-pill${active ? " is-active" : ""}`}
                     onClick={() => {
                       prefs.setBackdrop(p.id);
-                      if (settings.stageBackdropMode === "dark") patch({ stageBackdropMode: "auto" });
+                      if (settings.stageBackdropMode !== "auto") patch({ stageBackdropMode: "auto" });
                     }}
                   >
                     {p.label}
@@ -653,7 +694,13 @@ export function ControlsView() {
                 setSheetOpen(false);
                 setTourStep(0);
               }}
+              theme={theme}
+              onToggleTheme={toggleTheme}
             />
+          )}
+
+          {wipeTheme && (
+            <div className={`theme-wipe is-${wipeTheme}`} aria-hidden="true" />
           )}
 
           {tourStep !== null && (

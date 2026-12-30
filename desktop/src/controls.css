@@ -2281,6 +2281,11 @@ kbd {
   position: relative;
   z-index: 1;
 }
+.lg-surface > .lock-vslider-fill,
+.lg-surface > .pf-pill-dot {
+  position: absolute;
+  z-index: 1;
+}
 
 /* Quick cover-style pill bar in Stage LightPopover */
 .lp-cover-pills {
@@ -2484,6 +2489,12 @@ kbd {
 .pf-pill:focus-visible {
   outline: 2px solid var(--line-selected);
   outline-offset: 2px;
+}
+.pf-pill.lg-surface > .pf-pill-dot {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  z-index: 2;
 }
 .pf-pill-dot {
   position: absolute;
@@ -2912,6 +2923,8 @@ kbd {
 }
 .cover-style-pill {
   appearance: none;
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2919,21 +2932,21 @@ kbd {
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background-color: transparent;
   color: var(--muted);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--ease), color var(--ease);
+  transition: background-color 120ms ease, color 120ms ease;
 }
 .cover-style-pill:hover {
-  background: var(--surface-pill);
+  background-color: var(--surface-pill);
   color: var(--ink);
 }
-.cover-style-pill.is-active {
-  background: var(--surface-pill-active);
+.cover-style-bar .cover-style-pill.is-active {
+  background-color: var(--surface-pill-active);
   color: var(--ink-inverse);
 }
 .cover-style-pill.is-compare {
@@ -3190,20 +3203,430 @@ kbd {
   outline: 2px solid #ffffff;
   outline-offset: 3px;
 }
-.lock-vslider-fill {
+.lock-vslider > .lock-vslider-fill {
   position: absolute;
   left: 0;
   right: 0;
+  top: auto;
   bottom: 0;
+  z-index: 1;
   height: var(--lock-fill, 75%);
-  background: rgba(255, 255, 255, 0.78);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.72));
   border-radius: 0 0 999px 999px;
   pointer-events: none;
   transition: height 60ms linear;
+}
+.lock-vslider.lg-surface > .lock-vslider-fill {
+  position: absolute;
+  z-index: 1;
 }
 .lock-vslider-label {
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 11px;
   color: rgba(244, 242, 238, 0.8);
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- Phase 5: Glow cards, crisp Lyrics cards, Onboarding 2x2 light moves, Theme wipe ---------- */
+.pf-pill-icon {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.glow-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.glow-card-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.glow-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-pill);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+.glow-seg-btn {
+  appearance: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+.glow-seg-btn.is-active {
+  background: var(--surface-pill-active);
+  color: var(--ink-inverse);
+}
+.glow-anim-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.glow-anim-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface-pill);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ease), background var(--ease), transform var(--ease);
+}
+.glow-anim-card:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-pill-hover);
+}
+.glow-anim-card.is-active {
+  border-color: var(--line-selected);
+  box-shadow: 0 0 0 1px var(--line-selected);
+}
+.glow-anim-card strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+.glow-anim-card small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.glow-anim-swatch {
+  position: relative;
+  width: 100%;
+  height: 28px;
+  border-radius: 8px;
+  margin-bottom: 4px;
+  background: #08080c;
+  border: 2px solid transparent;
+}
+.glow-anim-swatch.is-default {
+  background:
+    linear-gradient(#08080c, #08080c) padding-box,
+    conic-gradient(from var(--glow-rot, 0deg), var(--c-a), var(--c-b), var(--c-rim), var(--c-a)) border-box;
+  animation: glow-orbit 7s linear infinite;
+}
+.glow-anim-swatch.is-beat {
+  background:
+    linear-gradient(#08080c, #08080c) padding-box,
+    linear-gradient(90deg, var(--c-a), var(--c-b)) border-box;
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--c-a) 55%, transparent);
+  animation: tour-beat 1.25s ease-in-out infinite;
+}
+.glow-anim-swatch.is-idle {
+  background:
+    linear-gradient(#08080c, #08080c) padding-box,
+    conic-gradient(from var(--glow-rot, 0deg), color-mix(in srgb, var(--c-a) 65%, transparent), color-mix(in srgb, var(--c-b) 65%, transparent), color-mix(in srgb, var(--c-a) 65%, transparent)) border-box;
+  animation: glow-orbit 14s linear infinite;
+}
+.glow-anim-swatch.is-none {
+  background:
+    linear-gradient(#08080c, #08080c) padding-box,
+    linear-gradient(135deg, color-mix(in srgb, var(--c-a) 45%, #333), color-mix(in srgb, var(--c-b) 45%, #333)) border-box;
+}
+.glow-mix-preview {
+  display: flex;
+  gap: 4px;
+  height: 30px;
+  margin: 12px 0;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.glow-mix-preview span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+  transition: flex-grow 160ms ease;
+}
+.glow-override-wheels {
+  margin-bottom: 8px;
+}
+
+/* Crisp Lyrics font/style cards */
+.pf-sheet .ui-choice.is-tiles label {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-pill);
+  transition: border-color var(--ease), background var(--ease), transform var(--ease);
+}
+.pf-sheet .ui-choice.is-tiles label:hover {
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+.pf-sheet .ui-choice.is-tiles label:has(:checked) {
+  border-color: var(--line-selected);
+  background: var(--surface-pill-active);
+  color: var(--ink-inverse);
+}
+
+/* Upgraded Onboarding light-moves modal */
+@property --tm-ang {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background:
+    radial-gradient(ellipse 68% 60% at 18% 24%, color-mix(in srgb, var(--c-a) 32%, transparent), transparent 68%),
+    radial-gradient(ellipse 64% 58% at 84% 78%, color-mix(in srgb, var(--c-b) 28%, transparent), transparent 72%),
+    rgba(6, 6, 9, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.tour-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--grain-texture);
+  opacity: 0.14;
+  mix-blend-mode: overlay;
+}
+.tour-card {
+  position: relative;
+  z-index: 1;
+  width: min(560px, calc(100vw - 32px));
+  padding: 26px 28px 24px;
+  border-radius: var(--radius-lg);
+  background: rgba(16, 16, 20, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 32px 96px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #f4f2ee;
+  display: grid;
+  gap: 18px;
+}
+.tour-card.is-wide {
+  width: min(860px, calc(100vw - 32px));
+}
+.tour-layout {
+  display: grid;
+  gap: 20px;
+}
+.tour-card.is-wide .tour-layout {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 28px;
+}
+.tour-copy {
+  display: grid;
+  gap: 10px;
+}
+.tour-eyebrow {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(244, 242, 238, 0.62);
+}
+.tour-dashes {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tour-dash {
+  width: 14px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), background 220ms ease;
+}
+.tour-dash.is-done {
+  background: rgba(255, 255, 255, 0.56);
+}
+.tour-dash.is-now {
+  width: 32px;
+  background: #ffffff;
+}
+.tour-pill-skip {
+  appearance: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(244, 242, 238, 0.78);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  cursor: pointer;
+}
+.tour-pill-skip:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+.tour-moves-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.tour-move-card {
+  border-radius: 18px;
+  padding: 12px;
+  background: linear-gradient(160deg, rgba(24, 24, 30, 0.9), rgba(10, 10, 14, 0.96));
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+}
+.tour-move-card.is-selected {
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45), 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+.tour-move-preview {
+  height: 76px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+}
+.tour-move-ring {
+  border: 2.5px solid transparent;
+  background:
+    linear-gradient(#060609, #060609) padding-box,
+    conic-gradient(from var(--tm-ang), var(--c-a), var(--c-b), var(--c-rim), var(--c-a)) border-box;
+  box-shadow: inset 0 0 22px color-mix(in srgb, var(--c-a) 42%, transparent);
+}
+.tour-move-label {
+  position: relative;
+  z-index: 1;
+  font-style: normal;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+}
+.tour-move-card.is-default .tour-move-ring {
+  animation: tour-angle-spin 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.tour-move-card.is-idle .tour-move-ring {
+  animation: tour-angle-spin 12s linear infinite;
+}
+.tour-move-card.is-none .tour-move-ring {
+  animation: none;
+  opacity: 0.68;
+}
+@keyframes tour-angle-spin {
+  to {
+    --tm-ang: 360deg;
+  }
+}
+.tour-pill-btn {
+  appearance: none;
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+.tour-pill-btn:active {
+  transform: scale(0.97);
+}
+.tour-pill-btn.is-back {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f2ee;
+}
+.tour-pill-btn.is-back:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.tour-pill-btn.is-continue {
+  border: 1px solid #ffffff;
+  background: #f4f2ee;
+  color: #0b0b0f;
+}
+.tour-pill-btn.is-continue:hover {
+  background: #ffffff;
+}
+
+/* Desktop theme wipe overlay (600ms sweep) */
+.theme-wipe {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  animation: lumos-theme-wipe 600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.theme-wipe.is-light {
+  background: #f5f4f0;
+}
+.theme-wipe.is-dark {
+  background: #080809;
+}
+@keyframes lumos-theme-wipe {
+  0% {
+    clip-path: inset(0 0 0 100%);
+  }
+  45% {
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+/* Light theme contrast polish for empty state, stage text, and glass chrome */
+[data-theme="light"] .pf-ambient-floor {
+  background:
+    radial-gradient(ellipse 68% 58% at 24% 20%, color-mix(in srgb, var(--c-a) 28%, transparent), transparent 68%),
+    radial-gradient(ellipse 62% 52% at 78% 78%, color-mix(in srgb, var(--c-b) 24%, transparent), transparent 72%),
+    var(--bg);
+}
+[data-theme="light"] .pf-sheet .ui-select option {
+  background: #f5f4f0;
+  color: #111116;
+}
+[data-theme="light"] .pf-sheet-backdrop {
+  background: rgba(245, 244, 240, 0.45);
+}
+[data-theme="light"] .pf-shell .pf-dock {
+  background: var(--surface-glass-strong);
+  color: var(--ink);
+}
+[data-theme="light"] .pf-shell .pf-empty h1,
+[data-theme="light"] .pf-shell .pf-empty h1 em {
+  color: var(--ink);
+}
+@media (max-width: 720px) {
+  .tour-card.is-wide .tour-layout {
+    grid-template-columns: 1fr;
+  }
+  .glow-anim-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glow-anim-swatch,
+  .theme-wipe {
+    animation: none !important;
+  }
 }

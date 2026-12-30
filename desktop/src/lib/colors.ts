@@ -4,15 +4,21 @@ import type { AppSettings } from "../types";
 import { PRESETS } from "./palette.ts";
 
 export function glowFor(s: AppSettings, artColors: string[] | null, artEdges: string[] | null) {
-  if (s.customRim) return { glowColors: [s.rimPrimary, s.rimSecondary, s.rimAccent || "#f4f2ee"], edgeColors: null };
+  const single = Boolean(s.glowSingleColor);
+  if (s.customRim) {
+    const p = s.rimPrimary;
+    const sec = single ? p : s.rimSecondary;
+    return { glowColors: [p, sec, s.rimAccent || "#f4f2ee"], edgeColors: null };
+  }
   if (s.palette === "from the art" && artColors?.length) {
     // A plain cover can give fewer than three colours.
     const [a, b = a, rim = "#e8d8f5"] = artColors;
-    return { glowColors: [a, b, rim], edgeColors: artEdges };
+    return { glowColors: [a, single ? a : b, rim], edgeColors: single ? [a, a, a, a] : artEdges };
   }
   // "From the art" has no colours of its own, so use Velvet until the cover's are ready.
   const preset = PRESETS[s.palette];
-  return { glowColors: preset?.length ? preset : PRESETS.velvet, edgeColors: null };
+  const base = preset?.length ? preset : PRESETS.velvet;
+  return { glowColors: single ? [base[0], base[0], base[2]] : base, edgeColors: null };
 }
 
 export const lyricColorClass = (s: AppSettings) =>

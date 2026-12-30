@@ -12,6 +12,8 @@ export function SettingsPanel({
   overlayShown,
   onToggleOverlay,
   onOpenGuide,
+  theme = "dark",
+  onToggleTheme,
 }: {
   settings: AppSettings;
   patch: (change: Partial<AppSettings>) => void;
@@ -19,6 +21,8 @@ export function SettingsPanel({
   overlayShown?: boolean;
   onToggleOverlay?: (visible: boolean) => void;
   onOpenGuide?: () => void;
+  theme?: "dark" | "light";
+  onToggleTheme?: () => void;
 }) {
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
   const [cleared, setCleared] = useState(false);
@@ -93,6 +97,14 @@ export function SettingsPanel({
 
       <section className="pf-card">
         <Group title="Computer & Performance">
+          {onToggleTheme && (
+            <Switch
+              label="Light theme"
+              hint="Sweeps chrome between dark obsidian and alabaster light while keeping album glow vivid."
+              checked={theme === "light"}
+              onChange={() => onToggleTheme()}
+            />
+          )}
           <Switch label={OS_TEXT.startup} checked={settings.autostart} onChange={(autostart) => patch({ autostart })} />
           <Switch
             label="Keep the screen awake while Lumos is open"

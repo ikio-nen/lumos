@@ -60,6 +60,8 @@ pub struct AppSettings {
     pub corner_glow: bool,
     pub mix_mode: bool,
     pub glow_preset: String,
+    pub glow_single_color: bool,
+    pub glow_primary_weight: u32,
     pub stage_backdrop_mode: String,
     pub lyric_align: String,
     pub hide_controls_playing: bool,
@@ -124,6 +126,8 @@ impl Default for AppSettings {
             corner_glow: true,
             mix_mode: false,
             glow_preset: "medium".into(),
+            glow_single_color: false,
+            glow_primary_weight: 60,
             stage_backdrop_mode: "auto".into(),
             lyric_align: "center".into(),
             hide_controls_playing: true,
@@ -228,6 +232,11 @@ fn migrate_settings(mut s: AppSettings, raw_has_v2: bool) -> (AppSettings, bool)
     let clamped_bar = s.edge_bar_opacity.clamp(0.0, 1.0);
     if (clamped_bar - s.edge_bar_opacity).abs() > f64::EPSILON {
         s.edge_bar_opacity = clamped_bar;
+        changed = true;
+    }
+    let clamped_weight = s.glow_primary_weight.clamp(20, 80);
+    if clamped_weight != s.glow_primary_weight {
+        s.glow_primary_weight = clamped_weight;
         changed = true;
     }
     let clamped_ox = s.lyric_offset_x.clamp(-45, 45);

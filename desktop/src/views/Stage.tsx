@@ -449,7 +449,7 @@ export function StageView({
                 className={`cover-style-pill${active ? " is-active" : ""}`}
                 onClick={() => {
                   prefs.setBackdrop(p.id);
-                  if (settings.stageBackdropMode === "dark") patch({ stageBackdropMode: "auto" });
+                  if (settings.stageBackdropMode !== "auto") patch({ stageBackdropMode: "auto" });
                 }}
               >
                 {p.label}

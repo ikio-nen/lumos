@@ -120,6 +120,8 @@ export interface AppSettings {
   cornerGlow: boolean;
   mixMode: boolean;
   glowPreset: GlowPreset;
+  glowSingleColor: boolean;
+  glowPrimaryWeight: number;
   stageBackdropMode: StageBackdropMode;
   lyricAlign: LyricAlign;
   hideControlsPlaying: boolean;
@@ -182,6 +184,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cornerGlow: true,
   mixMode: false,
   glowPreset: "medium",
+  glowSingleColor: false,
+  glowPrimaryWeight: 60,
   stageBackdropMode: "auto",
   lyricAlign: "center",
   hideControlsPlaying: true,
@@ -258,6 +262,13 @@ export function migrateSettings(raw: Partial<AppSettings>): AppSettings {
   merged.edgeBarOpacity = Math.max(
     0,
     Math.min(1, Number.isFinite(merged.edgeBarOpacity) ? merged.edgeBarOpacity : DEFAULT_SETTINGS.edgeBarOpacity),
+  );
+  merged.glowPrimaryWeight = Math.max(
+    20,
+    Math.min(
+      80,
+      Math.round(Number.isFinite(merged.glowPrimaryWeight) ? merged.glowPrimaryWeight : DEFAULT_SETTINGS.glowPrimaryWeight),
+    ),
   );
   merged.lyricOffsetX = Math.max(
     -45,
