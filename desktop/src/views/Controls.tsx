@@ -227,7 +227,13 @@ export function ControlsView() {
               </p>
             )}
             {(section === "lyrics" || section === "glow") && (
-              <Preview settings={view} glowColors={glowColors} artUrl={player.art} genre={song.genre} />
+              <Preview
+                settings={view}
+                glowColors={glowColors}
+                artUrl={player.art}
+                genre={song.genre}
+                overlayShown={overlayShown}
+              />
             )}
 
             {section === "lyrics" && (

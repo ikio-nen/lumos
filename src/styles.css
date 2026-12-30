@@ -1138,6 +1138,20 @@ pre.code {
   color: var(--muted);
   font-size: 15.5px;
 }
+.inline-link {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: rgba(244, 242, 238, 0.35);
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  transition: color 160ms ease, text-decoration-color 160ms ease;
+}
+.inline-link:hover,
+.inline-link:focus-visible {
+  color: #ffffff;
+  text-decoration-color: var(--accent-2);
+}
 
 /* Scroll reveals (IntersectionObserver, once only) */
 [data-reveal] {

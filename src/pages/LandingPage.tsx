@@ -714,7 +714,19 @@ export function LandingPage({
       <section className="section-block">
         <div className="section-head" data-reveal="true">
           <h2>Fourteen ways to read the song</h2>
-          <p>Three of them are below. The app also includes Flash, Neon, Vinyl, Scroll, Cutout, Film, Drop, Monolith, Stars, Stack and Convo.</p>
+          <p>
+            Three of them are below. The app also includes Flash, Neon, Vinyl, Scroll, Cutout, Film, Drop, Monolith, Stars, Stack and Convo.{" "}
+            <a
+              href="/listen"
+              className="inline-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("/listen");
+              }}
+            >
+              Try 10 styles in the web player →
+            </a>
+          </p>
         </div>
         <div className="grid-3">
           <div className="card style-tile" data-reveal="true" style={{ "--reveal-delay": "0ms" } as CSSProperties}>

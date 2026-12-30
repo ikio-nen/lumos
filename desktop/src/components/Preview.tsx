@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { lyricColorClass, lyricColorVars } from "../lib/colors";
 import { everyFrame, setFrameVar } from "../lib/frames";
 import { withWords } from "../lib/lrc";
+import { GLOW_MODES, STYLES } from "../lib/options";
 import { PLATFORM } from "../lib/platform";
 import type { AppSettings } from "../types";
 import { Glow } from "./Glow";
@@ -25,11 +26,13 @@ export function Preview({
   glowColors,
   artUrl,
   genre = null,
+  overlayShown,
 }: {
   settings: AppSettings;
   glowColors: string[];
   artUrl?: string | null;
   genre?: string | null;
+  overlayShown?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(6);
@@ -66,8 +69,23 @@ export function Preview({
     "--glow-size": `${settings.glowSize * 3}px`,
   } as CSSProperties;
 
+  const styleLabel = STYLES.find((s) => s.id === settings.lyricStyle)?.label ?? settings.lyricStyle;
+  const glowLabel = GLOW_MODES.find((m) => m.id === settings.glowMode)?.label ?? settings.glowMode;
+
   return (
     <div ref={ref} className={`preview ${lyricColorClass(settings)}`} style={style} aria-hidden="true">
+      <div className="preview-hud">
+        <span className="preview-pill">
+          {styleLabel} · {glowLabel}
+          {settings.mixMode && settings.lyricStyle !== "off" ? " · Mix" : ""}
+        </span>
+        {overlayShown !== undefined && (
+          <span className={`preview-pill${overlayShown ? " is-live" : ""}`}>
+            <i className="preview-dot" />
+            {overlayShown ? "Overlay on" : "Overlay off"}
+          </span>
+        )}
+      </div>
       <Glow
         colors={glowColors}
         size={settings.glowSize}

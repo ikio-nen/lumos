@@ -765,7 +765,46 @@ kbd {
   background: #050506;
   border: 1px solid var(--line);
   user-select: none;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.preview-hud {
+  position: absolute;
+  top: 11px;
+  left: 12px;
+  right: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.preview-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(8, 8, 12, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: -0.01em;
+  color: rgba(243, 242, 240, 0.76);
+}
+.preview-pill.is-live {
+  color: rgba(243, 242, 240, 0.92);
+}
+.preview-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.34);
+}
+.preview-pill.is-live .preview-dot {
+  background: #5be095;
+  box-shadow: 0 0 8px rgba(91, 224, 149, 0.75);
 }
 .preview .glow {
   position: absolute;
@@ -1759,9 +1798,19 @@ kbd {
 }
 .stage-empty {
   margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6), 0 2px 20px rgba(0, 0, 0, 0.7);
   pointer-events: auto;
+}
+.stage-empty-logo {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 18px;
+  border-radius: 15px;
+  box-shadow: 0 0 36px color-mix(in srgb, var(--c-a) 38%, transparent);
 }
 .stage-empty h1 {
   margin: 0 0 10px;

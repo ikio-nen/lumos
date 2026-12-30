@@ -334,6 +334,7 @@ export function StageView({
           <div className="stage-empty" role="status">
             {!player.title ? (
               <>
+                <img src="/icon.svg" className="stage-empty-logo" alt="" aria-hidden="true" />
                 <h1>
                   Nothing <em>playing</em>
                 </h1>
