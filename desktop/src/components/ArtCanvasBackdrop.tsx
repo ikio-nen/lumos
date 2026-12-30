@@ -343,24 +343,28 @@ export function ArtCanvasBackdrop({
       if (pointerX < -100 || pointerY < -100) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Soft ambient spotlight under cursor
-      const spot = ctx.createRadialGradient(pointerX, pointerY, 8, pointerX, pointerY, 150);
+      // Shift interactive focal point slightly left (-X) and a touch higher (-Y)
+      const fx = pointerX - 26;
+      const fy = pointerY - 14;
+
+      // Soft ambient spotlight near cursor
+      const spot = ctx.createRadialGradient(fx, fy, 8, fx, fy, 150);
       spot.addColorStop(0, "rgba(255,255,255,0.14)");
       spot.addColorStop(0.45, "rgba(176,108,217,0.09)");
       spot.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = spot;
       ctx.beginPath();
-      ctx.arc(pointerX, pointerY, 150, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 150, 0, Math.PI * 2);
       ctx.fill();
 
-      // Part & illuminate live code glyphs in a crisp circular ripple around pointer
+      // Part & illuminate live code glyphs in a crisp circular ripple around focal point
       const cell = 11;
       const radius = 128;
       const glyphs = "<>/{}*#+=@%01:;~";
-      const minC = Math.max(0, Math.floor((pointerX - radius) / cell));
-      const maxC = Math.min(Math.ceil(w / cell), Math.ceil((pointerX + radius) / cell));
-      const minR = Math.max(0, Math.floor((pointerY - radius) / cell));
-      const maxR = Math.min(Math.ceil(h / cell), Math.ceil((pointerY + radius) / cell));
+      const minC = Math.max(0, Math.floor((fx - radius) / cell));
+      const maxC = Math.min(Math.ceil(w / cell), Math.ceil((fx + radius) / cell));
+      const minR = Math.max(0, Math.floor((fy - radius) / cell));
+      const maxR = Math.min(Math.ceil(h / cell), Math.ceil((fy + radius) / cell));
 
       ctx.font = `700 ${Math.round(cell * 1.12)}px "JetBrains Mono", ui-monospace, monospace`;
       ctx.textAlign = "center";
@@ -371,8 +375,8 @@ export function ArtCanvasBackdrop({
         for (let c = minC; c <= maxC; c++) {
           const cx = c * cell + cell / 2;
           const cy = r * cell + cell / 2;
-          const dx = cx - pointerX;
-          const dy = cy - pointerY;
+          const dx = cx - fx;
+          const dy = cy - fy;
           const dist = Math.hypot(dx, dy);
           if (dist > radius || dist < 1) continue;
           const falloff = 1 - dist / radius;

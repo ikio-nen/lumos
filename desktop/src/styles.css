@@ -558,11 +558,12 @@ body,
 .fx-vinyl {
   display: grid;
   place-items: center;
-  opacity: 0.22;
+  opacity: 0.18;
+  z-index: 0;
 }
 .fx-vinyl-disc {
-  width: 78vmin;
-  height: 78vmin;
+  width: 76vmin;
+  height: 76vmin;
   border-radius: 50%;
   background:
     repeating-radial-gradient(
@@ -1344,7 +1345,7 @@ body,
 }
 .sgp-vinyl {
   position: absolute;
-  z-index: 1;
+  z-index: 0;
   top: 4%;
   bottom: 4%;
   left: 44%;
@@ -1358,7 +1359,8 @@ body,
     0 0 42px color-mix(in srgb, var(--c-a, #b06cd9) 28%, transparent);
   display: grid;
   place-items: center;
-  animation: vinyl-record-spin 4s linear infinite paused;
+  animation: vinyl-record-spin 8s linear infinite paused;
+  will-change: transform;
 }
 .stage-glass-panel.is-playing .sgp-vinyl {
   animation-play-state: running;
@@ -1484,6 +1486,9 @@ body,
   inset: 0;
   z-index: 2;
   pointer-events: none;
+}
+.fx-layer.stage-art-canvas {
+  z-index: 0;
 }
 .fx-canvas {
   width: 100%;

@@ -448,7 +448,7 @@ export function LandingPage({
         <div className="hero-copy">
           <span className="hero-badge">
             <span className="hero-badge-dot" aria-hidden="true" />
-            v0.3.7 · Windows, macOS &amp; Linux
+            v0.3.8 · Windows, macOS &amp; Linux
           </span>
           <h1 className="hero-wordmark">Lumos</h1>
           <p className="hero-tagline">
