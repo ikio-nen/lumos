@@ -4115,3 +4115,73 @@ pre.code {
   }
 }
 
+/* ---------- Bold & Minimal Refinement Pass ---------- */
+.hero-wordmark {
+  font-size: clamp(72px, 10.5vw, 152px);
+  font-weight: 900;
+  letter-spacing: -0.068em;
+  line-height: 0.86;
+}
+.hero-title {
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+.hero-tagline {
+  font-size: clamp(16px, 1.45vw, 19px);
+  line-height: 1.5;
+  max-width: 44ch;
+}
+.hero-badge {
+  border-color: var(--line);
+  background: transparent;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.btn {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.card {
+  border-radius: 20px;
+  padding: 26px;
+  box-shadow: none;
+}
+.card h3 {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.section-head h2 {
+  font-size: clamp(32px, 4.2vw, 56px);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1.02;
+}
+.section-head p {
+  font-size: 16px;
+  max-width: 58ch;
+}
+.section-block {
+  gap: 24px;
+}
+.nav-segmented {
+  box-shadow: none;
+}
+.nav-sticky.is-scrolled .nav-segmented {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+}
+:root[data-theme="light"] .nav-sticky.is-scrolled .nav-segmented {
+  box-shadow: 0 8px 24px rgba(16, 16, 22, 0.06);
+}
+.stagger-tag {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.faq-trigger {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.footer-wordmark {
+  font-weight: 900;
+  letter-spacing: -0.07em;
+}
+

@@ -4102,3 +4102,120 @@ kbd {
     animation: none !important;
   }
 }
+
+/* ---------- Bold & Minimal Refinement Pass ---------- */
+.pf-grain {
+  opacity: 0.024;
+}
+.pf-brand-pill {
+  display: none;
+}
+.pf-pill {
+  height: 34px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.11);
+}
+.pf-pill-icon {
+  width: 34px;
+  padding: 0;
+}
+.pf-dock {
+  border-radius: 999px;
+  width: min(980px, calc(100vw - 40px));
+  padding: 8px 10px 8px 10px;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.36);
+}
+.pf-dock .dock-meta strong {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.pf-dock .dock-meta span {
+  opacity: 0.62;
+}
+.cover-style-bar {
+  bottom: 84px;
+  padding: 3px;
+  gap: 2px;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+}
+.cover-style-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.pf-empty h1 {
+  font-size: clamp(44px, 6.4vw, 76px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 0.96;
+}
+.pf-empty p {
+  font-size: 14px;
+  opacity: 0.62;
+}
+.lock-clock {
+  font-size: clamp(88px, 16vw, 184px);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 0.88;
+}
+.xl-vis-word,
+.xl-rose-word,
+.xl-butter-word {
+  font-weight: 900;
+  letter-spacing: -0.04em;
+}
+.xl-vis-word.is-next,
+.xl-rose-word.is-next,
+.xl-butter-word.is-next,
+.xl-word.is-next,
+.xl-wall-word.is-next {
+  opacity: 0.24;
+}
+.xl-main-line {
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+}
+.xl-wall-row {
+  letter-spacing: -0.035em;
+}
+.xl-wall-row.is-now {
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  font-size: clamp(30px, calc(4.4vw * var(--xl-scale, 1)), 64px);
+  gap: 0 16px;
+}
+.xl-wall-word.is-now {
+  margin-inline: 0.1em;
+}
+.xl-code {
+  background: rgba(6, 6, 10, 0.56);
+  border-color: rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  box-shadow: none;
+}
+.xl-code-active {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.backlit-host .sg-now {
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.lines-drawer {
+  border-radius: 18px;
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
+}
+@media (max-width: 760px) {
+  .pf-dock {
+    border-radius: 24px;
+  }
+}
