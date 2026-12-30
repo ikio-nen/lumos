@@ -4430,6 +4430,20 @@ kbd {
 [data-theme="light"] .pf-empty p {
   color: rgba(17, 17, 22, 0.72);
 }
+.pf-shell .pf-pill.is-active {
+  background: var(--surface-pill-active);
+  border-color: var(--surface-pill-active);
+  color: var(--ink-inverse);
+}
+[data-theme="dark"] .pf-shell .pf-pill.is-active {
+  background: #f4f2ee;
+  border-color: #f4f2ee;
+  color: #0b0b0f;
+}
+[data-theme="dark"] .pf-shell .pf-pill.is-active svg {
+  stroke: #0b0b0f;
+  color: #0b0b0f;
+}
 .sd-card:focus-visible,
 .cover-style-pill:focus-visible,
 .dock-pill:focus-visible,
