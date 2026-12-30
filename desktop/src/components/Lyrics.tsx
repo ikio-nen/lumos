@@ -94,25 +94,37 @@ export function Lyrics({
   align?: LyricAlign;
   mixMode?: boolean;
 }) {
-  const lineStartRef = useRef<{ idx: number; baseT: number; perf: number }>({
+  const lineStartRef = useRef<{ idx: number; baseT: number; accumMs: number; startedAt: number | null }>({
     idx: -1,
     baseT: 0,
-    perf: typeof performance !== "undefined" ? performance.now() : 0,
+    accumMs: 0,
+    startedAt: null,
   });
 
   useEffect(() => {
-    const baseT = index >= 0 ? (lines[index]?.t ?? 0) : 0;
-    if (lineStartRef.current.idx !== index) {
-      lineStartRef.current = { idx: index, baseT, perf: performance.now() };
+    const nowPerf = performance.now();
+    const anchor = lineStartRef.current;
+    if (anchor.idx !== index) {
+      lineStartRef.current = {
+        idx: index,
+        baseT: index >= 0 ? (lines[index]?.t ?? 0) : 0,
+        accumMs: 0,
+        startedAt: playing ? nowPerf : null,
+      };
+    } else if (playing && anchor.startedAt === null) {
+      anchor.startedAt = nowPerf;
+    } else if (!playing && anchor.startedAt !== null) {
+      anchor.accumMs += Math.max(0, nowPerf - anchor.startedAt);
+      anchor.startedAt = null;
     }
-  }, [index, lines]);
+  }, [index, lines, playing]);
 
   const nowFn = useCallback(() => {
     const anchor = lineStartRef.current;
     if (index < 0) return 0;
-    const elapsed = playing ? Math.max(0, (performance.now() - anchor.perf) / 1000) : 0;
-    return anchor.baseT + elapsed;
-  }, [index, playing]);
+    const liveMs = anchor.startedAt !== null ? Math.max(0, performance.now() - anchor.startedAt) : 0;
+    return anchor.baseT + (anchor.accumMs + liveMs) / 1000;
+  }, [index]);
 
   if (style === "off" || !lines.length) return null;
 

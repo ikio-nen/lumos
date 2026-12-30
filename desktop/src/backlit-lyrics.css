@@ -1,4 +1,5 @@
-/* backlit · the lyric styles (MIT, Copyright (c) 2026 Vedant Soni).
+/* backlit · the lyric styles (MIT, Copyright (c) 2026 Vedant Soni / backlit contributors — VedSoni-dev/backlit).
+   Full licence notice preserved in LICENSE.
    Font variables mapped to Lumos's locally bundled OFL woff2 fonts (100% offline).
    Important: never redeclare --f-* on .st so .backlit-host.fp-override.fp-* cascades cleanly. */
 :root,
@@ -637,4 +638,103 @@
 }
 [data-platform="linux"] .st .vy-rec.on .vy-stylus-led {
   opacity: .8;
+}
+
+/* ---------- Phase 4B: Bullet pulse, RTL bidi, long-line wrap, instrumental break polish ---------- */
+.lyric-bullet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  min-width: 0.72em;
+  color: color-mix(in srgb, var(--c0, #ffffff) 68%, #ffffff) !important;
+  -webkit-text-fill-color: currentColor;
+  background-image: none !important;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, filter 140ms ease;
+}
+.lyric-bullet .bullet-core {
+  display: inline-block;
+  line-height: 1;
+  transform-origin: center;
+}
+.lyric-bullet.next {
+  opacity: 0.36;
+  transform: scale(0.92);
+}
+.lyric-bullet.past {
+  opacity: 0.92;
+  transform: scale(1);
+  filter: drop-shadow(0 0 0.28em color-mix(in srgb, var(--c0, #fff) 65%, transparent));
+}
+.lyric-bullet.now {
+  opacity: 1;
+  color: #ffffff !important;
+  transform: scale(calc(1.12 + var(--beat, 0) * 0.24 + var(--lvl, 0) * 0.14));
+  filter:
+    drop-shadow(0 0 0.26em #ffffff)
+    drop-shadow(0 0 0.58em color-mix(in srgb, var(--c0, #fff) 88%, transparent));
+  animation: bullet-pulse 520ms cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+@keyframes bullet-pulse {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.55;
+  }
+  45% {
+    transform: scale(1.36);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+}
+
+/* Long-line wrapping, safe font scaling & bidi/RTL across all backlit styles */
+.st :is(.sg-cur, .sg-prev, .sg-next, .vy-cur, .vy-prev, .vy-next, .ne-line, .ne-next, .fm-sub, .sc-l, .th-b, .dr-line, .cu-line, .fl-line) {
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  unicode-bidi: plaintext;
+}
+.st :is(.sg-cur, .vy-cur, .ne-line, .fm-sub)[dir="rtl"],
+.st :is(.sg-prev, .sg-next, .vy-prev, .vy-next, .ne-next, .sc-l, .th-b, .fl-line)[dir="rtl"] {
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+.st .dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+}
+.st .dots i {
+  display: inline-block;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: calc(0.45 + var(--beat, 0) * 0.45);
+  transform: scale(calc(0.88 + var(--beat, 0) * 0.28));
+  animation: dots-wave 1.2s ease-in-out infinite;
+}
+.st .dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.st .dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+@keyframes dots-wave {
+  0%, 80%, 100% {
+    opacity: 0.35;
+    transform: translateY(0) scale(0.9);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-0.18em) scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-bullet.now,
+  .st .dots i {
+    animation: none !important;
+    transform: none !important;
+  }
 }

@@ -27,7 +27,9 @@ export function parseLrc(src: string): Line[] {
     }
     if (!stamps.length) continue;
     // word-level <00:01.23> tags (enhanced LRC) are dropped: we animate whole lines
-    const text = raw.slice(end).replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, "").replace(/\s+/g, " ").trim();
+    const cleaned = raw.slice(end).replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, "").replace(/\s+/g, " ").trim();
+    // Treat standalone [instrumental] / [music] / ♪ cues as clean gap markers (text: "").
+    const text = /^(\[?\s*(instrumental|music|interlude|solo)\s*\]?|♪+|♫+)$/i.test(cleaned) ? "" : cleaned;
     for (const t of stamps) out.push({ t: Math.max(0, t - offset), text });
   }
   out.sort((a, b) => a.t - b.t);

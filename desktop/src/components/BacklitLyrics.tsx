@@ -1,6 +1,9 @@
+// MIT License — derived from VedSoni-dev/backlit (Copyright (c) 2026 Vedant Soni / backlit contributors).
+// Full licence notice is preserved in LICENSE.
 // The lyrics, ten ways. Every style gets the same facts (the lines, which one is being sung, how many of its words
 // have landed, the cover's colours) and draws them its own way. Per-frame motion comes from CSS variables the player
-// sets on the page every frame: --wp (how far through the word being sung, 0..1) and --lvl (how loud, 0..1).
+// sets on the page every frame: --wp (how far through the word being sung, 0..1), --lvl (how loud, 0..1),
+// and --beat (beat pulse 0..1).
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Line } from "../lib/lrc";
 
@@ -27,35 +30,108 @@ export type LyricProps = {
 };
 
 // ---------- words: syllables joined back into words, each with the range of timed pieces it covers ----------
-export type Group = { text: string; first: number; last: number };
+export type Group = { text: string; first: number; last: number; bullet?: boolean };
+const BULLET_ONLY = /^[•·]+$/;
+export const isBulletText = (text: string) => BULLET_ONLY.test(text.trim());
+const RTL_CHAR = /[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]/;
+export const dirOf = (text: string | undefined): "rtl" | "ltr" | "auto" => {
+  if (!text) return "auto";
+  return RTL_CHAR.test(text) ? "rtl" : "auto";
+};
+const isBlankOrInstrumental = (l: Line | undefined) => !l?.text || !l.text.trim();
+
 export function groupsOf(l: Line | undefined): Group[] {
-  if (!l?.text) return [];
-  const toks = l.words?.length ? l.words.map((w) => w.text) : l.text.split(/(?<=\s)/);
-  const spaced = toks.some((t, i) => i < toks.length - 1 && /\s$/.test(t)) || toks.some((t, i) => i > 0 && /^\s/.test(t));
+  if (!l?.text || !l.text.trim()) return [];
+  const rawToks = l.words?.length ? l.words.map((w) => w.text) : l.text.split(/(?<=\s)/);
+  const spaced =
+    rawToks.some((t, i) => i < rawToks.length - 1 && /\s$/.test(t)) ||
+    rawToks.some((t, i) => i > 0 && /^\s/.test(t));
   const out: Group[] = [];
   let cur: Group | null = null;
-  toks.forEach((t, i) => {
-    if (cur && (!spaced || /^\s/.test(t))) { if (cur.text.trim()) out.push({ ...cur, text: cur.text.trim() }); cur = null; }
+
+  const pushGroup = (g: Group) => {
+    const clean = g.text.trim();
+    if (!clean) return;
+    // Split embedded bullet marks into standalone pulsing bullet groups without shifting word timing indices.
+    if (clean.includes("•") && !isBulletText(clean)) {
+      const parts = clean.split(/(•+)/).filter(Boolean);
+      parts.forEach((part) => {
+        const trimmed = part.trim();
+        if (!trimmed) return;
+        out.push({
+          text: trimmed,
+          first: g.first,
+          last: g.last,
+          bullet: isBulletText(trimmed),
+        });
+      });
+      return;
+    }
+    out.push({ text: clean, first: g.first, last: g.last, bullet: isBulletText(clean) });
+  };
+
+  rawToks.forEach((t, i) => {
+    if (!t) return;
+    if (cur && (!spaced || /^\s/.test(t))) {
+      pushGroup(cur);
+      cur = null;
+    }
     if (!cur) cur = { text: "", first: i, last: i };
-    cur.text += t; cur.last = i;
-    if (/\s$/.test(t) || i === toks.length - 1) { if (cur.text.trim()) out.push({ ...cur, text: cur.text.trim() }); cur = null; }
+    cur.text += t;
+    cur.last = i;
+    if (/\s$/.test(t) || i === rawToks.length - 1) {
+      pushGroup(cur);
+      cur = null;
+    }
   });
+  if (cur) pushGroup(cur);
   return out;
 }
 type St = "past" | "now" | "next";
 const stOf = (g: Group, sung: number): St => (sung - 1 > g.last ? "past" : sung - 1 >= g.first ? "now" : "next");
 const nowGroup = (gs: Group[], sung: number) => { let k = -1; gs.forEach((g, i) => { if (sung - 1 >= g.first) k = i; }); return k; };
-const textLine = (lines: Line[], from: number, dir: 1 | -1) => { for (let i = from; i >= 0 && i < lines.length; i += dir) if (lines[i].text) return lines[i]; return undefined; };
+const textLine = (lines: Line[], from: number, dir: 1 | -1) => {
+  for (let i = from; i >= 0 && i < lines.length; i += dir) {
+    if (!isBlankOrInstrumental(lines[i])) return lines[i];
+  }
+  return undefined;
+};
 
 // a small seeded random, so a line's cut-outs and tilts stay put on every frame
 function rnd(seed: number) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const hashStr = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
-/** The words of a line as spans with their state: sung, being sung, still to come. */
+/** The words of a line as spans with their state: sung, being sung, still to come.
+ *  Bullet words (`•`) render with `.lyric-bullet` so they pulse & glow cleanly on beat + word timing. */
 function Words({ gs, sung, cls, style }: { gs: Group[]; sung: number; cls: string; style?: (g: Group, i: number) => CSSProperties }) {
-  return <>{gs.map((g, i) => <span key={i}><span className={`${cls} ${stOf(g, sung)}`} style={style?.(g, i)}>{g.text}</span>{i < gs.length - 1 ? " " : ""}</span>)}</>;
+  return (
+    <>
+      {gs.map((g, i) => {
+        const st = stOf(g, sung);
+        const bulletCls = g.bullet ? " lyric-bullet" : "";
+        return (
+          <span key={i}>
+            <span
+              className={`${cls} ${st}${bulletCls}`}
+              data-bullet={g.bullet ? "1" : undefined}
+              style={style?.(g, i)}
+            >
+              {g.bullet ? (
+                <span className="bullet-core" aria-label="bullet">
+                  {g.text}
+                </span>
+              ) : (
+                g.text
+              )}
+            </span>
+            {i < gs.length - 1 ? " " : ""}
+          </span>
+        );
+      })}
+    </>
+  );
 }
-const Dots = () => <span className="dots" aria-label="instrumental"><i /><i /><i /></span>;
+const Dots = () => <span className="dots" role="status" aria-label="instrumental break"><i /><i /><i /></span>;
 
 export function Lyrics(p: LyricProps & { style: StyleId }) {
   const S = { thread: Thread, sing: Sing, poster: Poster, flash: Flash, neon: Neon, vinyl: Vinyl, scroll: Scroll, cutout: Cutout, film: Film, drop: Drop }[p.style] ?? Thread;
@@ -82,8 +158,8 @@ function Thread({ lines, index, sung, title, artist, art }: LyricProps) {
           return (
             <div key={i} className="th-row" data-age={Math.min(age, 6)}>
               <div className="th-in">
-                <div className={`th-b ${s}${tail ? " tail" : ""}${age === 0 ? " now" : ""}`}>
-                  {!l.text ? <Dots /> : age === 0 ? <Words gs={groupsOf(l)} sung={sung} cls="tw" /> : l.text}
+                <div dir={dirOf(l.text)} className={`th-b ${s}${tail ? " tail" : ""}${age === 0 ? " now" : ""}`}>
+                  {isBlankOrInstrumental(l) ? <Dots /> : age === 0 ? <Words gs={groupsOf(l)} sung={sung} cls="tw" /> : l.text}
                 </div>
               </div>
             </div>
@@ -100,9 +176,9 @@ function Sing({ lines, index, sung, title, artist }: LyricProps) {
   const cur = lines[index], prev = textLine(lines, index - 1, -1), next = textLine(lines, index + 1, 1);
   return (
     <div className="sg">
-      <p className="sg-prev" key={`p${index}`}>{prev?.text}</p>
-      <p className="sg-cur" key={`c${index}`}>{cur.text ? <Words gs={groupsOf(cur)} sung={sung} cls="sw" /> : <Dots />}</p>
-      <p className="sg-next" key={`n${index}`}>{next?.text}</p>
+      <p className="sg-prev" dir={dirOf(prev?.text)} key={`p${index}`}>{prev?.text}</p>
+      <p className="sg-cur" dir={dirOf(cur?.text)} key={`c${index}`}>{!isBlankOrInstrumental(cur) ? <Words gs={groupsOf(cur)} sung={sung} cls="sw" /> : <Dots />}</p>
+      <p className="sg-next" dir={dirOf(next?.text)} key={`n${index}`}>{next?.text}</p>
     </div>
   );
 }
@@ -156,9 +232,9 @@ function Poster({ lines, index, sung, title, artist, colors }: LyricProps) {
     <div className="po" ref={box}>
       <div className="po-measure" aria-hidden="true">{rows.map((r, i) => <span key={i}>{r.map((g) => g.text).join(" ")}</span>)}</div>
       <div className="po-tag"><span>{artist}</span><span>{title}</span></div>
-      <div className={`po-rows${sizes ? " fit" : ""}`} key={intro ? "intro" : index}>
-        {cur && !cur.text ? <p className="po-row gap" style={{ fontSize: 160 }}>♪</p> : rows.map((r, ri) => (
-          <p key={ri} className="po-row" style={{ fontSize: sizes?.[ri] ?? 60, "--ink": ink(ri) } as CSSProperties}>
+      <div className={`po-rows${sizes ? " fit" : ""}`} dir={dirOf(cur?.text)} key={intro ? "intro" : index}>
+        {cur && isBlankOrInstrumental(cur) ? <p className="po-row gap" style={{ fontSize: 160 }}><Dots /></p> : rows.map((r, ri) => (
+          <p key={ri} className="po-row" dir={dirOf(cur?.text)} style={{ fontSize: sizes?.[ri] ?? 60, "--ink": ink(ri) } as CSSProperties}>
             {intro ? <span className="pw past">{r.map((g) => g.text).join(" ")}</span> : <Words gs={r} sung={sung} cls="pw" />}
           </p>
         ))}
@@ -213,17 +289,19 @@ function Flash({ lines, index, sung, title, artist, colors }: LyricProps) {
         )}
         {word ? (
           <span
-            className="fl-word"
+            className={`fl-word${isBulletText(word) ? " lyric-bullet now" : ""}`}
+            data-bullet={isBulletText(word) ? "1" : undefined}
+            dir={dirOf(word)}
             key={`w${index}:${activeIdx}`}
             style={{ "--len": len, "--rot": `${(r() * 7 - 3.5).toFixed(1)}deg`, color } as CSSProperties}
           >
-            <span>{word}</span>
+            <span className={isBulletText(word) ? "bullet-core" : undefined}>{word}</span>
           </span>
         ) : (
           <Dots />
         )}
       </div>
-      <p className="fl-line">{index < 0 ? artist : cur?.text ? <Words gs={gs} sung={sung > 0 ? sung : 1} cls="fw" /> : null}</p>
+      <p className="fl-line" dir={dirOf(cur?.text)}>{index < 0 ? artist : !isBlankOrInstrumental(cur) ? <Words gs={gs} sung={sung > 0 ? sung : 1} cls="fw" /> : null}</p>
     </div>
   );
 }
@@ -234,10 +312,10 @@ function Neon({ lines, index, sung, title, artist, colors }: LyricProps) {
   const nc = colors[Math.max(0, index) % Math.max(1, colors.length)] ?? "#ff3fae";
   return (
     <div className="ne" style={{ "--nc": nc } as CSSProperties}>
-      <p className="ne-line" key={index}>
-        {index < 0 ? <span className="nw past">{title}</span> : cur?.text ? <Words gs={groupsOf(cur)} sung={sung} cls="nw" /> : <Dots />}
+      <p className="ne-line" dir={dirOf(cur?.text)} key={index}>
+        {index < 0 ? <span className="nw past">{title}</span> : !isBlankOrInstrumental(cur) ? <Words gs={groupsOf(cur)} sung={sung} cls="nw" /> : <Dots />}
       </p>
-      <p className="ne-next">{index < 0 ? artist : next?.text}</p>
+      <p className="ne-next" dir={dirOf(next?.text)}>{index < 0 ? artist : next?.text}</p>
     </div>
   );
 }
@@ -281,9 +359,9 @@ function Vinyl({ lines, index, sung, title, artist, art, playing }: LyricProps) 
           <span className="vy-sep">·</span>
           <span className="vy-badge-meta">{cleanTitle}{cleanArtist ? ` - ${cleanArtist}` : ""}</span>
         </div>
-        <p className="vy-prev" key={`p${index}`}>{prev?.text}</p>
-        <p className="vy-cur" key={`c${index}`}>{index < 0 ? <span className="vw past">{cleanTitle}</span> : cur?.text ? <Words gs={groupsOf(cur)} sung={sung} cls="vw" /> : <Dots />}</p>
-        <p className="vy-next" key={`n${index}`}>{index < 0 ? cleanArtist : next?.text}</p>
+        <p className="vy-prev" dir={dirOf(prev?.text)} key={`p${index}`}>{prev?.text}</p>
+        <p className="vy-cur" dir={dirOf(cur?.text)} key={`c${index}`}>{index < 0 ? <span className="vw past">{cleanTitle}</span> : !isBlankOrInstrumental(cur) ? <Words gs={groupsOf(cur)} sung={sung} cls="vw" /> : <Dots />}</p>
+        <p className="vy-next" dir={dirOf(next?.text)} key={`n${index}`}>{index < 0 ? cleanArtist : next?.text}</p>
       </div>
     </div>
   );
@@ -311,8 +389,8 @@ function Scroll({ lines, index, sung, onSeek, title, artist }: LyricProps) {
         {lines.map((l, i) => {
           const d = Math.min(6, Math.abs(i - index));
           return (
-            <li key={i} className={`sc-l${i === index ? " on" : ""}${l.text ? "" : " gap"}`} style={{ "--d": d } as CSSProperties} onClick={onSeek && l.text ? () => onSeek(i) : undefined}>
-              {!l.text ? <Dots /> : i === index ? <Words gs={groupsOf(l)} sung={sung} cls="cw" /> : l.text}
+            <li key={i} dir={dirOf(l.text)} className={`sc-l${i === index ? " on" : ""}${!isBlankOrInstrumental(l) ? "" : " gap"}`} style={{ "--d": d } as CSSProperties} onClick={onSeek && l.text ? () => onSeek(i) : undefined}>
+              {isBlankOrInstrumental(l) ? <Dots /> : i === index ? <Words gs={groupsOf(l)} sung={sung} cls="cw" /> : l.text}
             </li>
           );
         })}
@@ -335,13 +413,22 @@ function Cutout({ lines, index, sung, title, colors }: LyricProps) {
   };
   return (
     <div className="cu" key={index}>
-      {cur && !cur.text ? <Dots /> : (
-        <p className="cu-line">
+      {cur && isBlankOrInstrumental(cur) ? <Dots /> : (
+        <p className="cu-line" dir={dirOf(cur?.text)}>
           {gs.map((g, i) => {
             const r = rnd(hashStr(`f${index}|${i}`));
             const st = index < 0 ? "past" : stOf(g, sung);
             const txt = r() < 0.35 ? g.text.toUpperCase() : g.text;
-            return <span key={i} className={`cs ${st} ${FONTS[Math.floor(r() * FONTS.length)]}${r() < 0.3 ? " taped" : ""}`} style={scrap(g, i)}><span>{txt}</span></span>;
+            return (
+              <span
+                key={i}
+                className={`cs ${st} ${FONTS[Math.floor(r() * FONTS.length)]}${r() < 0.3 ? " taped" : ""}${g.bullet ? " lyric-bullet" : ""}`}
+                data-bullet={g.bullet ? "1" : undefined}
+                style={scrap(g, i)}
+              >
+                <span className={g.bullet ? "bullet-core" : undefined}>{txt}</span>
+              </span>
+            );
           })}
         </p>
       )}
@@ -358,18 +445,26 @@ function lum(hex: string) {
 }
 
 // ---------- 9. Film: letterbox, grain, the cover as the picture, subtitles ----------
-function Film({ lines, index, sung, title, artist, art, colors, now }: LyricProps) {
+function Film({ lines, index, sung, title, artist, art, colors, playing, now }: LyricProps) {
   const tc = useRef<HTMLSpanElement>(null);
   useEffect(() => {
+    const drawTc = () => {
+      const t = Math.max(0, now());
+      const f = Math.floor((t % 1) * 24);
+      if (tc.current) {
+        tc.current.textContent = `${String(Math.floor(t / 3600)).padStart(2, "0")}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(Math.floor(t) % 60).padStart(2, "0")}:${String(f).padStart(2, "0")}`;
+      }
+    };
+    drawTc();
+    if (!playing) return;
     let raf = 0;
     const tick = () => {
-      const t = Math.max(0, now()), f = Math.floor((t % 1) * 24);
-      if (tc.current) tc.current.textContent = `${String(Math.floor(t / 3600)).padStart(2, "0")}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(Math.floor(t) % 60).padStart(2, "0")}:${String(f).padStart(2, "0")}`;
+      drawTc();
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [now]);
+  }, [now, playing]);
   const cur = index >= 0 ? lines[index] : undefined;
   return (
     <div className="fm">
@@ -380,7 +475,7 @@ function Film({ lines, index, sung, title, artist, art, colors, now }: LyricProp
       {index < 0 ? (
         <div className="fm-title" key="t"><small>a song by {artist || "someone"}</small><h2>{title}</h2></div>
       ) : (
-        <p className="fm-sub" key={index}>{cur?.text ? <Words gs={groupsOf(cur)} sung={sung} cls="mw" /> : <i>[music]</i>}</p>
+        <p className="fm-sub" dir={dirOf(cur?.text)} key={index}>{!isBlankOrInstrumental(cur) ? <Words gs={groupsOf(cur)} sung={sung} cls="mw" /> : <i>[music]</i>}</p>
       )}
     </div>
   );
@@ -392,13 +487,22 @@ function Drop({ lines, index, sung, title, colors }: LyricProps) {
   const gs = index < 0 ? groupsOf({ t: 0, text: `${title} ` }) : groupsOf(cur);
   return (
     <div className="dr" key={index}>
-      {cur && !cur.text ? <Dots /> : (
-        <p className="dr-line">
+      {cur && isBlankOrInstrumental(cur) ? <Dots /> : (
+        <p className="dr-line" dir={dirOf(cur?.text)}>
           {gs.map((g, i) => {
             const r = rnd(hashStr(`d${index}|${i}`));
             const st = index < 0 ? "past" : stOf(g, sung);
             const ink = i % 3 === 1 ? colors[0] : i % 3 === 2 ? colors[1] ?? "#fff" : "#fff";
-            return <span key={i} className={`dw ${st}`} style={{ "--ink": ink, "--r": `${(r() * 30 - 15).toFixed(0)}deg`, "--i": i } as CSSProperties}><span>{g.text}</span></span>;
+            return (
+              <span
+                key={i}
+                className={`dw ${st}${g.bullet ? " lyric-bullet" : ""}`}
+                data-bullet={g.bullet ? "1" : undefined}
+                style={{ "--ink": ink, "--r": `${(r() * 30 - 15).toFixed(0)}deg`, "--i": i } as CSSProperties}
+              >
+                <span className={g.bullet ? "bullet-core" : undefined}>{g.text}</span>
+              </span>
+            );
           })}
         </p>
       )}
