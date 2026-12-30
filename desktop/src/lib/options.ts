@@ -118,12 +118,12 @@ export const PALETTES: Option<string>[] = [
 
 export type Backdrop = "glass" | "mirror" | "halftone" | "ascii" | "headliner" | "stitch" | "off";
 export const BACKDROPS: Option<Backdrop>[] = [
-  { id: "glass", label: "Glass", hint: "Blurred cover" },
+  { id: "glass", label: "Original", hint: "Blurred cover" },
   { id: "mirror", label: "Mirror", hint: "Cover fills the screen" },
-  { id: "halftone", label: "Dots", hint: "Printed dots" },
-  { id: "ascii", label: "Text", hint: "Drawn in characters" },
-  { id: "headliner", label: "Headliner", hint: "Poster typography" },
-  { id: "stitch", label: "Stitch", hint: "Woven tapestry" },
+  { id: "halftone", label: "Microdots", hint: "Halftone dot matrix" },
+  { id: "ascii", label: "Codestyle", hint: "Monospace code grid" },
+  { id: "headliner", label: "Headliner", hint: "Editorial poster type" },
+  { id: "stitch", label: "Stitch", hint: "Woven cross-stitch" },
   { id: "off", label: "Black", hint: "No artwork" },
 ];
 

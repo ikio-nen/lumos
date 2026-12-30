@@ -4,12 +4,14 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ArtCanvasBackdrop } from "../components/ArtCanvasBackdrop";
+import { ArtCanvasBackdrop, COVER_STYLE_PILLS, type CanvasCoverMode } from "../components/ArtCanvasBackdrop";
 import { Glow } from "../components/Glow";
+import { LockPlayer } from "../components/LockPlayer";
 import { Lyrics } from "../components/Lyrics";
 import { Cover, PlayButtons, Progress } from "../components/Player";
 import { SettingsSheet, type SheetTab } from "../components/SettingsSheet";
 import { StageEffects } from "../components/StageEffects";
+import { StyleCompare } from "../components/StyleCompare";
 import { StyleDrawer } from "../components/StyleDrawer";
 import { Button, Icon } from "../components/ui";
 import { WelcomeTour, type TourSection } from "../components/WelcomeTour";
@@ -48,21 +50,29 @@ export function ControlsView() {
   const rootRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   const exitPillRef = useRef<HTMLButtonElement>(null);
+  const lockPillRef = useRef<HTMLButtonElement>(null);
   const stylePillRef = useRef<HTMLButtonElement>(null);
   const settingsPillRef = useRef<HTMLButtonElement>(null);
+  const coverBarRef = useRef<HTMLDivElement>(null);
   const glassDisabled = view.reduceMotion || settings.gameModeLowGpu;
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetTab, setSheetTab] = useState<SheetTab>("lyrics");
   const [stylesOpen, setStylesOpen] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareLeft, setCompareLeft] = useState<"glass" | CanvasCoverMode>("glass");
+  const [compareRight, setCompareRight] = useState<"glass" | CanvasCoverMode>("halftone");
   const [pinned, setPinned] = useState(savedPins);
   const [overlayShown, setOverlayShown] = useState(true);
   const [fullScreen, setFullScreen] = useState(false);
 
-  useGlassSurface(dockRef, { preset: "dark", cornerRadius: 24, opacity: 0.82, disabled: glassDisabled }, !fullScreen);
-  useGlassSurface(exitPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen);
-  useGlassSurface(stylePillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen);
-  useGlassSurface(settingsPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen);
+  useGlassSurface(dockRef, { preset: "dark", cornerRadius: 24, opacity: 0.82, disabled: glassDisabled }, !fullScreen && !locked);
+  useGlassSurface(exitPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen && !locked);
+  useGlassSurface(lockPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen && !locked);
+  useGlassSurface(stylePillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen && !locked);
+  useGlassSurface(settingsPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen && !locked);
+  useGlassSurface(coverBarRef, { preset: "frosted", cornerRadius: 999, opacity: 0.72, disabled: glassDisabled }, !fullScreen && !locked && Boolean(song.player.art));
   const [tourStep, setTourStep] = useState<number | null>(() => {
     try {
       return localStorage.getItem("lumos:tourDone") === "1" ? null : 0;
@@ -355,6 +365,23 @@ export function ControlsView() {
 
             <div className="pf-topbar-group">
               <button
+                ref={lockPillRef}
+                type="button"
+                className="pf-pill"
+                aria-label="Lock player"
+                title="Lock player view"
+                onClick={() => {
+                  setSheetOpen(false);
+                  setStylesOpen(false);
+                  setCompareOpen(false);
+                  setLocked(true);
+                }}
+              >
+                <Icon name="lock" size={14} />
+                <span>Lock</span>
+              </button>
+
+              <button
                 ref={stylePillRef}
                 type="button"
                 className={`pf-pill${stylesOpen ? " is-active" : ""}`}
@@ -389,7 +416,7 @@ export function ControlsView() {
 
           {/* Center stage: huge centered lyrics or serene idle empty state */}
           <main
-            className={`pf-stage${stylesOpen ? " has-drawer" : ""}`}
+            className={`pf-stage${stylesOpen ? " has-drawer" : player.art ? " has-cover-bar" : ""}`}
             onClick={() => {
               if (stylesOpen) setStylesOpen(false);
             }}
@@ -455,7 +482,71 @@ export function ControlsView() {
             )}
           </main>
 
-          {stylesOpen && (
+          {compareOpen && player.art && (
+            <StyleCompare
+              src={player.art}
+              leftStyle={compareLeft}
+              rightStyle={compareRight}
+              onLeftChange={setCompareLeft}
+              onRightChange={setCompareRight}
+              accentA={glowColors[0]}
+              accentB={glowColors[1]}
+              opacity={settings.stageBgOpacity}
+              title={player.title}
+              artist={player.artist}
+              onClose={() => setCompareOpen(false)}
+              glassDisabled={glassDisabled}
+            />
+          )}
+
+          {player.art && !locked && !compareOpen && !stylesOpen && (
+            <div ref={coverBarRef} className="cover-style-bar" role="radiogroup" aria-label="Cover styles">
+              {COVER_STYLE_PILLS.map((p) => {
+                const active = prefs.backdrop === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`cover-style-pill${active ? " is-active" : ""}`}
+                    onClick={() => {
+                      prefs.setBackdrop(p.id);
+                      if (settings.stageBackdropMode === "dark") patch({ stageBackdropMode: "auto" });
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className="cover-style-pill is-compare"
+                title="Compare two cover styles"
+                onClick={() => {
+                  const active = (prefs.backdrop === "halftone" || prefs.backdrop === "ascii" || prefs.backdrop === "headliner" || prefs.backdrop === "stitch") ? prefs.backdrop : "glass";
+                  setCompareLeft(active);
+                  setCompareRight(active === "halftone" ? "stitch" : "halftone");
+                  setCompareOpen(true);
+                }}
+              >
+                <Icon name="columns" size={13} />
+                <span>Compare</span>
+              </button>
+            </div>
+          )}
+
+          {locked && (
+            <LockPlayer
+              player={player}
+              brightness={settings.stageBgOpacity}
+              onBrightnessChange={(stageBgOpacity) => patch({ stageBgOpacity })}
+              onUnlock={() => setLocked(false)}
+              glassDisabled={glassDisabled}
+            />
+          )}
+
+          {stylesOpen && !locked && (
             <StyleDrawer
               settings={settings}
               patch={patch}

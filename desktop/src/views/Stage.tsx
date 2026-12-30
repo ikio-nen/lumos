@@ -1,12 +1,14 @@
 // Full-screen dark-room Stage Mode inspired by backlit's calm edge-glow UX.
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArtCanvasBackdrop } from "../components/ArtCanvasBackdrop";
+import { ArtCanvasBackdrop, COVER_STYLE_PILLS, type CanvasCoverMode } from "../components/ArtCanvasBackdrop";
 import { ChordsStrip } from "../components/ChordsPanel";
 import { Glow } from "../components/Glow";
 import { LightPopover } from "../components/LightPopover";
+import { LockPlayer } from "../components/LockPlayer";
 import { Lyrics } from "../components/Lyrics";
 import { Cover, PlayButtons, Progress } from "../components/Player";
 import { StageEffects } from "../components/StageEffects";
+import { StyleCompare } from "../components/StyleCompare";
 import { StyleDrawer } from "../components/StyleDrawer";
 import { Button, Group, Icon } from "../components/ui";
 import { lyricColorClass, lyricColorVars } from "../lib/colors";
@@ -89,6 +91,10 @@ export function StageView({
   );
   const [awake, setAwake] = useState(true);
   const [panel, setPanel] = useState<"styles" | "light" | "keys" | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareLeft, setCompareLeft] = useState<"glass" | CanvasCoverMode>("glass");
+  const [compareRight, setCompareRight] = useState<"glass" | CanvasCoverMode>("halftone");
   const { player, lines, lyricsKind } = song;
   const { idx, sung, restOpacity } = useSyncedPlayback(
     song.np,
@@ -430,6 +436,56 @@ export function StageView({
         </aside>
       )}
 
+      {player.art && controlsVisible && !locked && !compareOpen && (
+        <div className="stage-ui cover-style-bar is-stage" role="radiogroup" aria-label="Cover styles">
+          {COVER_STYLE_PILLS.map((p) => {
+            const active = prefs.backdrop === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`cover-style-pill${active ? " is-active" : ""}`}
+                onClick={() => {
+                  prefs.setBackdrop(p.id);
+                  if (settings.stageBackdropMode === "dark") patch({ stageBackdropMode: "auto" });
+                }}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {compareOpen && player.art && (
+        <StyleCompare
+          src={player.art}
+          leftStyle={compareLeft}
+          rightStyle={compareRight}
+          onLeftChange={setCompareLeft}
+          onRightChange={setCompareRight}
+          accentA={glowColors[0]}
+          accentB={glowColors[1]}
+          opacity={settings.stageBgOpacity}
+          title={player.title}
+          artist={player.artist}
+          onClose={() => setCompareOpen(false)}
+          glassDisabled={view.reduceMotion || settings.gameModeLowGpu}
+        />
+      )}
+
+      {locked && (
+        <LockPlayer
+          player={player}
+          brightness={settings.stageBgOpacity}
+          onBrightnessChange={(stageBgOpacity) => patch({ stageBgOpacity })}
+          onUnlock={() => setLocked(false)}
+          glassDisabled={view.reduceMotion || settings.gameModeLowGpu}
+        />
+      )}
+
       <footer ref={dockRef} className="stage-ui stage-dock" aria-label="Playback controls">
         <div className="dock-track">
           <Cover art={player.art} />
@@ -506,6 +562,27 @@ export function StageView({
             onClick={() => setPanel(panel === "light" ? null : "light")}
           >
             <Icon name="settings" size={16} />
+          </button>
+
+          <button
+            type="button"
+            className={`dock-icon-btn${compareOpen ? " is-active" : ""}`}
+            aria-label="Compare cover styles"
+            title="Compare cover styles"
+            disabled={!player.art}
+            onClick={() => setCompareOpen((v) => !v)}
+          >
+            <Icon name="columns" size={16} />
+          </button>
+
+          <button
+            type="button"
+            className={`dock-icon-btn${locked ? " is-active" : ""}`}
+            aria-label="Lock player"
+            title="Lock player"
+            onClick={() => setLocked(true)}
+          >
+            <Icon name="lock" size={16} />
           </button>
 
           <button
