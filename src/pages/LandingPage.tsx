@@ -212,6 +212,8 @@ export function LandingPage({
 
   // FAQ accordion state
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  // Platform install guide tab
+  const [installOs, setInstallOs] = useState<DesktopOs>(isDesktop(os) ? os : "windows");
   const [showAllFonts, setShowAllFonts] = useState(false);
 
   const FEATURED_FONTS: FontPack[] = ["calm", "poster", "serif", "mono", "round", "grotesk"];
@@ -832,23 +834,72 @@ export function LandingPage({
         </div>
       </section>
 
-      {/* 7. Downloads, placed below the value sections */}
-      <section className="gate-section" data-reveal="true">
-        <div>
-          <h2>Download Lumos</h2>
-          <p>Windows 10 or 11, macOS 14.6 or newer, or Linux (.deb, .rpm, AppImage, .tar.gz).</p>
+      {/* Staggered feature highlight cards */}
+      <section className="section-block" data-reveal="true">
+        <div className="section-head">
+          <h2>Built for quiet rooms and loud hooks</h2>
+          <p>Monochrome liquid-glass controls keep the focus on the album colours and the words.</p>
         </div>
-        <div className="row">
-          {(Object.keys(OS_NAMES) as DesktopOs[]).map((o) => (
+        <div className="stagger-grid">
+          <div className="card stagger-card">
+            <span className="stagger-tag">Edge Glow</span>
+            <h3>Follows the cover and the beat</h3>
+            <p>Dominant colours extract on your machine and crossfade between tracks with subtle beat reactivity and multi-display support.</p>
+          </div>
+          <div className="card stagger-card is-mid">
+            <span className="stagger-tag">Cover Backdrops</span>
+            <h3>Six ways to render album art</h3>
+            <p>Switch instantly between Glass, Mirror, Microdots, Codestyle text, Headliner poster, and woven Stitch tapestry right inside the player.</p>
+          </div>
+          <div className="card stagger-card">
+            <span className="stagger-tag">Liquid Glass</span>
+            <h3>Low CPU, zero clutter</h3>
+            <p>WebGL2 optical bevels fall back cleanly to frosted CSS blur, render zero frames while idle, and respect reduced motion and low-GPU mode.</p>
+          </div>
+        </div>
+      </section>
+
+      {/* 7. Downloads with Platform Install Tabs */}
+      <section className="gate-section gate-section-tabs" data-reveal="true">
+        <div className="gate-head">
+          <div>
+            <h2>Download Lumos</h2>
+            <p>Windows 10 or 11, macOS 14.6 or newer, or Linux (.deb, .rpm, AppImage, .tar.gz).</p>
+          </div>
+          <div className="os-tabs" role="tablist" aria-label="Install steps by platform">
+            {(Object.keys(OS_NAMES) as DesktopOs[]).map((o) => (
+              <button
+                key={o}
+                type="button"
+                role="tab"
+                aria-selected={installOs === o}
+                className={`os-tab${installOs === o ? " is-active" : ""}`}
+                onClick={() => setInstallOs(o)}
+              >
+                {OS_NAMES[o]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="os-steps" role="tabpanel">
+          {installOs === "windows" && (
+            <p>Run <code>Lumos-Windows-Setup.exe</code>, launch Lumos, and play music in Spotify, Chrome, Edge, or VLC. In-app updates are signed automatically.</p>
+          )}
+          {installOs === "macos" && (
+            <p>Open <code>Lumos-macOS.dmg</code>, drag Lumos to Applications, and allow system audio access in System Settings under Privacy &amp; Security for live beat sync.</p>
+          )}
+          {installOs === "linux" && (
+            <p>Install via <code>.deb</code>, <code>.rpm</code>, <code>.AppImage</code>, or <code>.tar.gz</code> on 64-bit Linux (X11 or XWayland) for real-time audio waveform and overlay glow.</p>
+          )}
+          <div className="row">
             <button
-              key={o}
               type="button"
-              className={`btn${o === os ? " btn-primary" : ""}`}
-              onClick={() => navigate(`/download?os=${o}${os === "mobile" ? "" : "&get"}`)}
+              className="btn btn-primary"
+              onClick={() => navigate(`/download?os=${installOs}&get`)}
             >
-              {OS_NAMES[o]}
+              Download for {OS_NAMES[installOs]}
             </button>
-          ))}
+          </div>
         </div>
       </section>
 

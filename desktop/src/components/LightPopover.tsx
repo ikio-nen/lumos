@@ -1,5 +1,5 @@
 // Minimal "Light and lyrics" popover matching backlit's calm dark-room controls.
-import { GLOW_PRESETS, LYRIC_ALIGNS, STYLES, type StagePrefs } from "../lib/options";
+import { GLOW_PRESETS, LYRIC_ALIGNS, BACKDROPS, STYLES, type StagePrefs } from "../lib/options";
 import { GLOW_PRESET_SIZES, type AppSettings, type LyricStyle } from "../types";
 import { BackdropGroups, FontChoice, GlowModeChoice, LyricColorChoice, PaletteChoice } from "./Look";
 import { Button, Choice, Group, Icon, Slider, Switch } from "./ui";
@@ -35,6 +35,25 @@ export function LightPopover({
       <div className="lp-head">
         <h2>Light and lyrics</h2>
         <Button kind="quiet" icon="close" aria-label="Close light and lyrics" onClick={onClose} />
+      </div>
+
+      <div className="lp-section">
+        <span className="lp-eyebrow">Cover style</span>
+        <div className="lp-cover-pills" role="radiogroup" aria-label="Cover style">
+          {BACKDROPS.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              role="radio"
+              aria-checked={prefs.backdrop === b.id}
+              className={`lp-cover-pill${prefs.backdrop === b.id ? " is-active" : ""}`}
+              onClick={() => prefs.setBackdrop(b.id)}
+              title={b.hint}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="lp-section">

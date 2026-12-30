@@ -438,6 +438,8 @@ export function ControlsView() {
               step={tourStep}
               onStep={stepTour}
               onFinish={finishTour}
+              glowMode={settings.glowMode}
+              onPickGlowMode={(glowMode) => patch({ glowMode })}
               onShowOverlay={() => {
                 setOverlayShown(true);
                 void invoke("set_overlay_visible", { visible: true }).catch(() => {});

@@ -8,12 +8,16 @@ export function ArtCanvasBackdrop({
   accentA,
   accentB,
   opacity = 0.78,
+  title = "",
+  artist = "",
 }: {
   src: string;
-  mode: "halftone" | "ascii";
+  mode: "halftone" | "ascii" | "headliner" | "stitch";
   accentA: string;
   accentB: string;
   opacity?: number;
+  title?: string;
+  artist?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -37,7 +41,7 @@ export function ArtCanvasBackdrop({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       // Cover-fit image onto a tiny offscreen canvas to sample luminance + colour.
-      const cell = mode === "halftone" ? 12 : 11;
+      const cell = mode === "halftone" ? 12 : mode === "stitch" ? 14 : 11;
       const cols = Math.max(1, Math.ceil(w / cell));
       const rows = Math.max(1, Math.ceil(h / cell));
 
@@ -75,7 +79,77 @@ export function ArtCanvasBackdrop({
         return n - Math.floor(n);
       };
 
-      if (mode === "halftone") {
+      if (mode === "headliner") {
+        // Editorial poster treatment: full cover dimmed softly + repeating bold track title behind lyrics.
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        ctx.restore();
+        const shade = ctx.createLinearGradient(0, 0, 0, h);
+        shade.addColorStop(0, "rgba(4,4,8,0.45)");
+        shade.addColorStop(0.5, "rgba(4,4,8,0.28)");
+        shade.addColorStop(1, "rgba(4,4,8,0.62)");
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, 0, w, h);
+
+        const label = (title || "LUMOS").toUpperCase();
+        const sub = (artist || "").toUpperCase();
+        const bandH = Math.max(88, Math.round(h * 0.16));
+        ctx.save();
+        ctx.font = `900 ${Math.round(bandH * 0.92)}px "Anton", "Bebas Neue", sans-serif`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const unit = `${label}   `;
+        const uw = Math.max(200, ctx.measureText(unit).width);
+        ctx.globalCompositeOperation = "screen";
+        for (let row = 0; row * bandH < h + bandH; row++) {
+          const y = row * bandH + bandH * 0.48;
+          const drift = ((row % 2 === 0 ? -0.18 : -0.45) * uw) + (rand(row, 3) - 0.5) * 40;
+          ctx.fillStyle = row % 3 === 1 ? accentA : "rgba(255,255,255,0.16)";
+          ctx.globalAlpha = row % 3 === 1 ? 0.18 : 0.14;
+          for (let x = drift; x < w + uw; x += uw) {
+            ctx.fillText(unit, x, y);
+          }
+          if (sub && row === 1) {
+            ctx.font = `700 ${Math.max(12, Math.round(bandH * 0.14))}px "JetBrains Mono", monospace`;
+            ctx.globalAlpha = 0.34;
+            ctx.fillStyle = accentB;
+            ctx.fillText(sub, 36, y + bandH * 0.48);
+            ctx.font = `900 ${Math.round(bandH * 0.92)}px "Anton", "Bebas Neue", sans-serif`;
+          }
+        }
+        ctx.restore();
+      } else if (mode === "stitch") {
+        // Woven cross-stitch tapestry: paired diagonal threads with subtle cloth grid underneath.
+        ctx.lineCap = "round";
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const i = (y * cols + x) * 4;
+            const r = px[i], g = px[i + 1], b = px[i + 2];
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            if (lum < 0.04) continue;
+            const cx = x * cell;
+            const cy = y * cell;
+            const pad = Math.max(1.5, cell * 0.16);
+            const mr = Math.min(255, Math.round(r * 0.92 + 20));
+            const mg = Math.min(255, Math.round(g * 0.92 + 20));
+            const mb = Math.min(255, Math.round(b * 0.92 + 24));
+            const alpha = (0.28 + lum * 0.68).toFixed(2);
+            ctx.strokeStyle = `rgba(${mr},${mg},${mb},${alpha})`;
+            ctx.lineWidth = Math.max(1.4, (cell * 0.16) * (0.75 + lum * 0.55));
+            ctx.beginPath();
+            ctx.moveTo(cx + pad, cy + pad);
+            ctx.lineTo(cx + cell - pad, cy + cell - pad);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(${Math.min(255, mr + 24)},${Math.min(255, mg + 18)},${Math.min(255, mb + 22)},${(Math.min(0.96, 0.24 + lum * 0.6)).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.moveTo(cx + cell - pad, cy + pad);
+            ctx.lineTo(cx + pad, cy + cell - pad);
+            ctx.stroke();
+          }
+        }
+      } else if (mode === "halftone") {
         for (let y = 0; y < rows; y++) {
           for (let x = 0; x < cols; x++) {
             const i = (y * cols + x) * 4;
@@ -134,7 +208,7 @@ export function ArtCanvasBackdrop({
       alive = false;
       window.removeEventListener("resize", render);
     };
-  }, [src, mode, accentA, accentB]);
+  }, [src, mode, accentA, accentB, title, artist]);
 
   return (
     <canvas

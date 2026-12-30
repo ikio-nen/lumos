@@ -10,6 +10,7 @@ import { StageEffects } from "../components/StageEffects";
 import { StyleDrawer } from "../components/StyleDrawer";
 import { Button, Group, Icon } from "../components/ui";
 import { lyricColorClass, lyricColorVars } from "../lib/colors";
+import { createGlassSurface } from "../lib/liquidGlass";
 import {
   EFFECTS,
   FONTS,
@@ -81,6 +82,7 @@ export function StageView({
   onClose: (next?: "song") => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
   const timer = useRef(0);
   const lastVisibleStyle = useRef<Exclude<LyricStyle, "off">>(
     settings.lyricStyle === "off" ? "thread" : settings.lyricStyle,
@@ -198,8 +200,20 @@ export function StageView({
   const mode = settings.stageBackdropMode;
   const showHaze = Boolean(player.art) && (mode === "haze" || (mode === "auto" && prefs.backdrop === "glass"));
   const showMirror = Boolean(player.art) && mode === "auto" && prefs.backdrop === "mirror";
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!el || view.reduceMotion || settings.gameModeLowGpu) return;
+    const glass = createGlassSurface(el, { preset: "dark", cornerRadius: 22, opacity: 0.72 });
+    return () => glass.destroy();
+  }, [view.reduceMotion, settings.gameModeLowGpu]);
+
   const showCanvasArt =
-    Boolean(player.art) && mode === "auto" && (prefs.backdrop === "halftone" || prefs.backdrop === "ascii");
+    Boolean(player.art) &&
+    mode === "auto" &&
+    (prefs.backdrop === "halftone" ||
+      prefs.backdrop === "ascii" ||
+      prefs.backdrop === "headliner" ||
+      prefs.backdrop === "stitch");
 
   const vars = {
     ...lyricColorVars(settings, glowColors, idx),
@@ -246,10 +260,12 @@ export function StageView({
       {showCanvasArt && player.art && (
         <ArtCanvasBackdrop
           src={player.art}
-          mode={prefs.backdrop as "halftone" | "ascii"}
+          mode={prefs.backdrop as "halftone" | "ascii" | "headliner" | "stitch"}
           accentA={glowColors[0]}
           accentB={glowColors[1]}
           opacity={settings.stageBgOpacity}
+          title={player.title}
+          artist={player.artist}
         />
       )}
 
@@ -409,7 +425,7 @@ export function StageView({
         </aside>
       )}
 
-      <footer className="stage-ui stage-dock" aria-label="Playback controls">
+      <footer ref={dockRef} className="stage-ui stage-dock" aria-label="Playback controls">
         <div className="dock-track">
           <Cover art={player.art} />
           <div className="dock-meta">

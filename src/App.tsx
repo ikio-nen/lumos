@@ -30,6 +30,28 @@ export default function App() {
   const [lowGpu, setLowGpu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    const saved = localStorage.getItem("lumos:theme");
+    return saved === "light" ? "light" : "dark";
+  });
+  const [wiping, setWiping] = useState<"dark" | "light" | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("lumos:theme", theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (reduced) {
+      setTheme(next);
+      return;
+    }
+    setWiping(next);
+    window.setTimeout(() => setTheme(next), 280);
+    window.setTimeout(() => setWiping(null), 640);
+  };
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -85,9 +107,10 @@ export default function App() {
         <div className="ar-wash ar-r" />
         <div className="ar-rim" />
       </div>
+      {wiping && <div className={`theme-wipe to-${wiping}`} aria-hidden="true" />}
       <div className="shell">
         <header className={`nav-sticky${scrolled ? " is-scrolled" : ""}`}>
-          <div className="nav">
+          <div className="nav nav-segmented">
             <a
               href="/"
               className="brand"
@@ -104,6 +127,17 @@ export default function App() {
               {link("/listen", "Listen")}
               {link("/docs", "Docs")}
               {link("/login", user ? (user.displayName || user.email.split("@")[0]) : "Sign in")}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={theme === "light"}
+                aria-label="Light theme"
+                title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+                className="theme-toggle"
+                onClick={toggleTheme}
+              >
+                {theme === "light" ? "Dark" : "Light"}
+              </button>
             </nav>
           </div>
         </header>

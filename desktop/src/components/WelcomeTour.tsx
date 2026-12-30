@@ -1,9 +1,17 @@
 // Friendly 5-step interactive first-launch guide / demo so new users know what to click right away.
 import { useEffect } from "react";
 import { OS_TEXT } from "../lib/platform";
+import type { GlowMode } from "../types";
 import { Button } from "./ui";
 
 export type TourSection = "lyrics" | "glow" | "fullscreen" | "song" | "settings";
+
+const LIGHT_MOVE_CARDS: { id: GlowMode; label: string; hint: string; anim: string }[] = [
+  { id: "backlit", label: "Default", hint: "Spins up, then settles smoothly", anim: "default" },
+  { id: "pulse", label: "Music Sync", hint: "Turns and blooms with each beat", anim: "beat" },
+  { id: "aurora", label: "Idle", hint: "Drifts slowly around the rim", anim: "idle" },
+  { id: "cinema", label: "None", hint: "Steady soft wash, no spin", anim: "none" },
+];
 
 const STEPS: {
   title: string;
@@ -49,11 +57,15 @@ export function WelcomeTour({
   onStep,
   onFinish,
   onShowOverlay,
+  glowMode = "backlit",
+  onPickGlowMode,
 }: {
   step: number;
   onStep: (next: number, section?: TourSection) => void;
   onFinish: () => void;
   onShowOverlay: () => void;
+  glowMode?: GlowMode;
+  onPickGlowMode?: (mode: GlowMode) => void;
 }) {
   const cur = STEPS[Math.max(0, Math.min(STEPS.length - 1, step))];
   const isFirst = step === 0;
@@ -85,6 +97,30 @@ export function WelcomeTour({
 
         <h2 id="tour-title">{cur.title}</h2>
         <p className="tour-body">{cur.body}</p>
+
+        {step === 2 && (
+          <div className="tour-moves-grid" role="radiogroup" aria-label="How the light moves">
+            {LIGHT_MOVE_CARDS.map((card) => {
+              const selected = glowMode === card.id;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`tour-move-card is-${card.anim}${selected ? " is-selected" : ""}`}
+                  onClick={() => onPickGlowMode?.(card.id)}
+                >
+                  <span className="tour-move-preview" aria-hidden="true">
+                    <i className="tour-move-ring" />
+                  </span>
+                  <strong>{card.label}</strong>
+                  <small>{card.hint}</small>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {isLast && (
           <div className="tour-keys">

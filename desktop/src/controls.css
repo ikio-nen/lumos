@@ -2208,3 +2208,143 @@ kbd {
   display: grid;
   gap: 2px;
 }
+
+/* Liquid Glass surface overlay (WebGL2 bevel + CSS backdrop-filter fallback) */
+.lg-surface {
+  backdrop-filter: blur(var(--lg-blur, 18px)) saturate(var(--lg-sat, 1.25)) brightness(var(--lg-bright, 0.9));
+  -webkit-backdrop-filter: blur(var(--lg-blur, 18px)) saturate(var(--lg-sat, 1.25)) brightness(var(--lg-bright, 0.9));
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, var(--lg-shadow-op, 0.36)),
+    inset 0 1px 0 rgba(255, 255, 255, var(--lg-edge, 0.14));
+}
+.lg-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+.lg-surface > :not(.lg-canvas) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Quick cover-style pill bar in Stage LightPopover */
+.lp-cover-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lp-cover-pill {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(243, 242, 240, 0.78);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.lp-cover-pill:hover {
+  background: rgba(255, 255, 255, 0.11);
+  color: #fff;
+}
+.lp-cover-pill.is-active {
+  background: #f4f2ee;
+  border-color: #f4f2ee;
+  color: #0b0b0f;
+}
+
+/* 2x2 "How the light moves" preview cards inside WelcomeTour */
+.tour-moves-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+.tour-move-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(155deg, rgba(28, 22, 36, 0.85), rgba(11, 11, 16, 0.92));
+  color: #f4f2ee;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease, background 160ms ease;
+}
+.tour-move-card:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-1px);
+}
+.tour-move-card.is-selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 8px 24px rgba(176, 108, 217, 0.22);
+}
+.tour-move-card strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.tour-move-card small {
+  font-size: 11px;
+  color: rgba(244, 242, 238, 0.65);
+  line-height: 1.3;
+}
+.tour-move-preview {
+  position: relative;
+  width: 100%;
+  height: 44px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #050507;
+  margin-bottom: 4px;
+}
+.tour-move-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(#050507, #050507) padding-box,
+    conic-gradient(from var(--tm-ang, 0deg), #b06cd9, #ff2fb3, #569ed6, #b06cd9) border-box;
+  box-shadow: inset 0 0 14px rgba(176, 108, 217, 0.35);
+}
+.tour-move-card.is-default .tour-move-ring {
+  animation: tour-spin 6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.tour-move-card.is-beat .tour-move-ring {
+  animation: tour-beat 1.25s ease-in-out infinite;
+}
+.tour-move-card.is-idle .tour-move-ring {
+  animation: tour-spin 14s linear infinite;
+}
+@keyframes tour-spin {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+@keyframes tour-beat {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(0.985);
+    filter: saturate(1.35) brightness(1.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-move-ring {
+    animation: none !important;
+  }
+}
