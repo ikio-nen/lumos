@@ -1,5 +1,6 @@
 // Horizontal visual Lyric Styles Picker Drawer anchored above the Stage Mode dock.
-import { useId, type CSSProperties } from "react";
+import { useId, useRef, type CSSProperties } from "react";
+import { useGlassSurface } from "../lib/liquidGlass";
 import { LYRIC_ALIGNS, STAGE_BACKDROPS, STYLES } from "../lib/options";
 import type { AppSettings, LyricStyle } from "../types";
 import { Swatch, type StyleId } from "./BacklitLyrics";
@@ -29,65 +30,6 @@ function StyleThumb({ id }: { id: Exclude<LyricStyle, "off"> }) {
     );
   }
   switch (id) {
-    case "thread":
-      return (
-        <div className="sd-thumb sd-t-thread" aria-hidden="true">
-          <i className="b l" />
-          <i className="b l short" />
-          <i className="b r grad" />
-          <i className="b r grad short" />
-        </div>
-      );
-    case "sing":
-      return (
-        <div className="sd-thumb sd-t-sing" aria-hidden="true">
-          <span className="sing-main">Glow tonight</span>
-          <span className="sing-sub">waiting for the light</span>
-        </div>
-      );
-    case "poster":
-      return (
-        <div className="sd-thumb sd-t-poster" aria-hidden="true">
-          <span>
-            <b>WE</b> <em>ARE</em>
-          </span>
-          <span>
-            <em className="lit">AL</em>
-            <b>IVE</b>
-          </span>
-        </div>
-      );
-    case "flash":
-      return (
-        <div className="sd-thumb sd-t-flash" aria-hidden="true">
-          <strong>NOW</strong>
-          <small>
-            <i />
-            <i className="on" />
-            <i />
-          </small>
-        </div>
-      );
-    case "neon":
-      return (
-        <div className="sd-thumb sd-t-neon" aria-hidden="true">
-          <span className="dim">stay</span>
-          <span className="lit">bright</span>
-        </div>
-      );
-    case "vinyl":
-      return (
-        <div className="sd-thumb sd-t-vinyl" aria-hidden="true">
-          <span className="disc">
-            <i />
-          </span>
-          <span className="lines">
-            <b className="past" />
-            <b className="now" />
-            <b />
-          </span>
-        </div>
-      );
     case "monolith":
       return (
         <div className="sd-thumb sd-t-monolith" aria-hidden="true">
@@ -129,6 +71,8 @@ function StyleThumb({ id }: { id: Exclude<LyricStyle, "off"> }) {
           </span>
         </div>
       );
+    default:
+      return null;
   }
 }
 
@@ -145,12 +89,18 @@ export function StyleDrawer({
   onSelectStyle: (style: LyricStyle) => void;
   onClose: () => void;
 }) {
+  const drawerRef = useRef<HTMLElement>(null);
+  useGlassSurface(
+    drawerRef,
+    { preset: "frosted", cornerRadius: 24, opacity: 0.84, disabled: settings.reduceMotion || settings.gameModeLowGpu },
+    true,
+  );
   const groupName = useId();
   const selected = settings.lyricStyle === "off" ? activeStyle : settings.lyricStyle;
   const sizeFill = { "--fill": `${((settings.lyricSize - 0.6) / (1.5 - 0.6)) * 100}%` } as CSSProperties;
 
   return (
-    <section className="stage-popover stage-style-drawer" aria-label="Lyric styles">
+    <section ref={drawerRef} className="stage-popover stage-style-drawer" aria-label="Lyric styles">
       <div className="sd-head">
         <div className="sd-title">
           <h2>Lyric styles</h2>

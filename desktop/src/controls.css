@@ -2244,13 +2244,29 @@ kbd {
   gap: 2px;
 }
 
-/* Liquid Glass surface overlay (WebGL2 bevel + CSS backdrop-filter fallback) */
+/* Liquid Glass surface overlay (shared WebGL2 bevel + CSS backdrop-filter fallback) */
 .lg-surface {
   backdrop-filter: blur(var(--lg-blur, 18px)) saturate(var(--lg-sat, 1.25)) brightness(var(--lg-bright, 0.9));
   -webkit-backdrop-filter: blur(var(--lg-blur, 18px)) saturate(var(--lg-sat, 1.25)) brightness(var(--lg-bright, 0.9));
   box-shadow:
-    0 22px 48px rgba(0, 0, 0, var(--lg-shadow-op, 0.36)),
+    0 22px var(--lg-shadow-spread, 32px) rgba(0, 0, 0, var(--lg-shadow-op, 0.36)),
     inset 0 1px 0 rgba(255, 255, 255, var(--lg-edge, 0.14));
+}
+.lg-surface[data-lg-mode="button"] {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), filter 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+.lg-surface[data-lg-mode="button"][data-lg-hover="1"] {
+  filter: brightness(1.06);
+}
+.lg-surface[data-lg-mode="button"][data-lg-press="1"] {
+  transform: scale(0.96);
+}
+.lg-surface[data-lg-mode="floating"] {
+  cursor: grab;
+}
+.lg-surface[data-lg-dragging="1"] {
+  cursor: grabbing;
+  user-select: none;
 }
 .lg-canvas {
   position: absolute;

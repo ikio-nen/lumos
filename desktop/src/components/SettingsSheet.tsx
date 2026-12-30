@@ -1,6 +1,7 @@
 // Sleek floating glass Settings sheet replacing the permanent sidebar dashboard.
 // Tabs: Lyrics, Glow, Song, Settings — preserves every Lumos setting and tool.
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useGlassSurface } from "../lib/liquidGlass";
 import type { StagePrefs } from "../lib/options";
 import type { Song } from "../lib/useSong";
 import type { Updates } from "../lib/useUpdates";
@@ -34,6 +35,24 @@ const TABS: readonly { id: SheetTab; label: string; icon: IconName }[] = [
   { id: "song", label: "Song", icon: "song" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
+
+function GlassCard({
+  children,
+  className = "",
+  disabled = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useGlassSurface(ref, { preset: "frosted", cornerRadius: 20, opacity: 0.72, disabled }, true);
+  return (
+    <section ref={ref} className={`pf-card ${className}`.trim()}>
+      {children}
+    </section>
+  );
+}
 
 export function SettingsSheet({
   tab,
@@ -71,6 +90,11 @@ export function SettingsSheet({
   onOpenGuide: () => void;
 }) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  useGlassSurface(
+    sheetRef,
+    { preset: "frosted", cornerRadius: 24, opacity: 0.86, disabled: view.reduceMotion || settings.gameModeLowGpu },
+    true,
+  );
   const look = { settings, patch };
   const isPinned = pinned.includes(settings.lyricStyle);
   const fixedPlace =
@@ -156,7 +180,7 @@ export function SettingsSheet({
         >
           {tab === "lyrics" && (
             <div className="pf-settings-cards">
-              <section className="pf-card">
+              <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
                 <Group
                   title="Style"
                   action={
@@ -169,23 +193,23 @@ export function SettingsSheet({
                   <StyleChoice {...look} pinned={pinned} />
                   <MixModeSwitch {...look} />
                 </Group>
-              </section>
+              </GlassCard>
 
-              <section className="pf-card">
+              <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
                 <Group title="Font & Scale">
                   <FontChoice {...look} />
                   <SizeSlider {...look} />
                   <LyricAlignChoice {...look} />
                 </Group>
-              </section>
+              </GlassCard>
 
-              <section className="pf-card">
+              <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
                 <Group title="Colour">
                   <LyricColorChoice {...look} />
                 </Group>
-              </section>
+              </GlassCard>
 
-              <section className="pf-card">
+              <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
                 <Group title="Overlay Position">
                   <Row
                     label={fixedPlace ? "Set by the style" : POSITIONS.find((p) => p.id === settings.lyricPosition)?.label}
@@ -211,34 +235,34 @@ export function SettingsSheet({
                     onChange={(next) => patch(next)}
                   />
                 </Group>
-              </section>
+              </GlassCard>
             </div>
           )}
 
           {tab === "glow" && (
             <div className="pf-settings-cards">
-              <section className="pf-card pf-card-meter">
+              <GlassCard className="pf-card-meter" disabled={view.reduceMotion || settings.gameModeLowGpu}>
                 <WaveformMeter
                   audioBandsRef={song.audioBandsRef}
                   accent={glowColors[0]}
                   accent2={glowColors[1]}
-                  active={!view.reduceMotion}
+                  active={!view.reduceMotion && !settings.gameModeLowGpu && song.player.playing}
                 />
-              </section>
+              </GlassCard>
 
-              <section className="pf-card">
+              <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
                 <Group title="Lighting Style">
                   <GlowModeChoice {...look} />
                 </Group>
-              </section>
+              </GlassCard>
 
-              <section className="pf-card">
+              <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
                 <Group title="Colour">
                   <PaletteChoice {...look} artColors={song.artColors} />
                 </Group>
-              </section>
+              </GlassCard>
 
-              <section className="pf-card">
+              <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
                 <Group title="Brightness & Motion">
                   <GlowPresetChoice {...look} />
                   <Slider
@@ -317,9 +341,9 @@ export function SettingsSheet({
                     </div>
                   </details>
                 </Group>
-              </section>
+              </GlassCard>
 
-              <section className="pf-card">
+              <GlassCard disabled={view.reduceMotion || settings.gameModeLowGpu}>
                 <Group title="Stage & Backdrop">
                   <BackdropModeChoice {...look} />
                   <Switch
@@ -337,7 +361,7 @@ export function SettingsSheet({
                     <ShortcutList />
                   </div>
                 </details>
-              </section>
+              </GlassCard>
             </div>
           )}
 

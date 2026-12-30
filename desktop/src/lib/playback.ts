@@ -89,7 +89,7 @@ export function useSyncedPlayback(
     let smoothTreble = 0;
     let smoothBeat = 0;
 
-    return everyFrame(() => {
+    const tickFrame = () => {
       const s = settingsRef.current;
       const nowMs = Date.now();
       const nowPerf = performance.now();
@@ -136,7 +136,6 @@ export function useSyncedPlayback(
       const react = Math.max(0, Math.min(1.5, s.beatReact ?? 1));
       const b = audioBandsRef?.current;
       const rawLvl = b ? b.level : audioLevelRef.current;
-      // Modulate whenever music is playing OR real system audio is audible (keeps edge glow synced even if SMTC lags).
       const audible = rawLvl > 0.06 || (b?.bass ?? 0) > 0.08;
       const modulate = (isPlaying || audible) && !s.reduceMotion && !s.gameModeLowGpu;
       const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -153,11 +152,11 @@ export function useSyncedPlayback(
         const tau = target > cur ? atk : rel;
         return cur + (target - cur) * (1 - Math.exp(-dtSec / tau));
       };
-      smoothLvl = step(smoothLvl, targetLvl, 0.03, 0.22);
-      smoothBass = step(smoothBass, targetBass, 0.025, 0.2);
-      smoothMid = step(smoothMid, targetMid, 0.045, 0.22);
-      smoothTreble = step(smoothTreble, targetTreble, 0.035, 0.18);
-      smoothBeat = step(smoothBeat, targetBeat, 0.018, 0.17);
+      smoothLvl = modulate ? step(smoothLvl, targetLvl, 0.03, 0.22) : targetLvl;
+      smoothBass = modulate ? step(smoothBass, targetBass, 0.025, 0.2) : targetBass;
+      smoothMid = modulate ? step(smoothMid, targetMid, 0.045, 0.22) : targetMid;
+      smoothTreble = modulate ? step(smoothTreble, targetTreble, 0.035, 0.18) : targetTreble;
+      smoothBeat = modulate ? step(smoothBeat, targetBeat, 0.018, 0.17) : targetBeat;
 
       setFrameVar(rootRef.current, "--lvl", smoothLvl);
       setFrameVar(rootRef.current, "--bass", smoothBass);
@@ -181,8 +180,37 @@ export function useSyncedPlayback(
       }
 
       setFrameVar(rootRef.current, "--wp", wordProgress(curLines, i, t));
-    });
-  }, [audioLevelRef, audioBandsRef, rootRef]);
+    };
+
+    // Draw once immediately so paused/idle states stay synced with zero rAF ticks.
+    tickFrame();
+
+    const isPlaying = Boolean(localOverride?.playing || np?.playing);
+    if (!isPlaying) return;
+
+    // Under reduced motion / low GPU, sync lyrics via lightweight timer (0 rAF frames).
+    if (settings.reduceMotion || settings.gameModeLowGpu) {
+      const id = window.setInterval(tickFrame, 120);
+      return () => window.clearInterval(id);
+    }
+
+    return everyFrame(tickFrame);
+  }, [
+    audioLevelRef,
+    audioBandsRef,
+    rootRef,
+    np?.playing,
+    np?.title,
+    np?.position,
+    np?.updatedAtMs,
+    localOverride?.playing,
+    localOverride?.title,
+    lines,
+    settings.reduceMotion,
+    settings.gameModeLowGpu,
+    settings.syncOffsetMs,
+    settings.ambientIdle,
+  ]);
 
   return { idx, sung, restOpacity };
 }

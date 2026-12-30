@@ -14,6 +14,7 @@ import { StyleDrawer } from "../components/StyleDrawer";
 import { Button, Icon } from "../components/ui";
 import { WelcomeTour, type TourSection } from "../components/WelcomeTour";
 import { glowFor, lyricColorClass, lyricColorVars } from "../lib/colors";
+import { useGlassSurface } from "../lib/liquidGlass";
 import { STYLES, resolveMixStyle, useStagePrefs } from "../lib/options";
 import { OS_TEXT, PLATFORM } from "../lib/platform";
 import { useSyncedPlayback } from "../lib/playback";
@@ -45,12 +46,23 @@ export function ControlsView() {
   const updates = useUpdates(settings.portalUrl);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
+  const exitPillRef = useRef<HTMLButtonElement>(null);
+  const stylePillRef = useRef<HTMLButtonElement>(null);
+  const settingsPillRef = useRef<HTMLButtonElement>(null);
+  const glassDisabled = view.reduceMotion || settings.gameModeLowGpu;
+
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetTab, setSheetTab] = useState<SheetTab>("lyrics");
   const [stylesOpen, setStylesOpen] = useState(false);
   const [pinned, setPinned] = useState(savedPins);
   const [overlayShown, setOverlayShown] = useState(true);
   const [fullScreen, setFullScreen] = useState(false);
+
+  useGlassSurface(dockRef, { preset: "dark", cornerRadius: 24, opacity: 0.82, disabled: glassDisabled }, !fullScreen);
+  useGlassSurface(exitPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen);
+  useGlassSurface(stylePillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen);
+  useGlassSurface(settingsPillRef, { preset: "button", cornerRadius: 999, disabled: glassDisabled }, !fullScreen);
   const [tourStep, setTourStep] = useState<number | null>(() => {
     try {
       return localStorage.getItem("lumos:tourDone") === "1" ? null : 0;
@@ -291,11 +303,11 @@ export function ControlsView() {
           )}
           <div className="pf-grain" aria-hidden="true" />
 
-          {prefs.effect !== "none" && (
+          {prefs.effect !== "none" && player.title && (
             <StageEffects
               texture={prefs.effect}
               accent={glowColors[0]}
-              active={!view.reduceMotion && !settings.gameModeLowGpu}
+              active={!view.reduceMotion && !settings.gameModeLowGpu && player.playing}
               audioBandsRef={song.audioBandsRef}
             />
           )}
@@ -325,6 +337,7 @@ export function ControlsView() {
           <header className="pf-topbar" aria-label="Window controls">
             <div className="pf-topbar-group">
               <button
+                ref={exitPillRef}
                 type="button"
                 className="pf-pill"
                 aria-label="Exit Lumos"
@@ -342,6 +355,7 @@ export function ControlsView() {
 
             <div className="pf-topbar-group">
               <button
+                ref={stylePillRef}
                 type="button"
                 className={`pf-pill${stylesOpen ? " is-active" : ""}`}
                 aria-expanded={stylesOpen}
@@ -356,6 +370,7 @@ export function ControlsView() {
               </button>
 
               <button
+                ref={settingsPillRef}
                 type="button"
                 className={`pf-pill${sheetOpen ? " is-active" : ""}`}
                 aria-expanded={sheetOpen}
@@ -414,12 +429,12 @@ export function ControlsView() {
                     </h1>
                     <p>{OS_TEXT.players}</p>
                     <div className="pf-empty-actions">
-                      <Button kind="quiet" onClick={() => openSheet("song")}>
+                      <button type="button" className="pf-pill" onClick={() => openSheet("song")}>
                         Open local file
-                      </Button>
-                      <Button kind="quiet" onClick={() => setTourStep(0)}>
+                      </button>
+                      <button type="button" className="pf-pill" onClick={() => setTourStep(0)}>
                         Quick guide
-                      </Button>
+                      </button>
                     </div>
                   </>
                 ) : lyricsKind === "loading" ? (
@@ -451,7 +466,7 @@ export function ControlsView() {
           )}
 
           {/* Floating bottom glass control dock */}
-          <footer className="pf-dock stage-dock" aria-label="Playback controls">
+          <footer ref={dockRef} className="pf-dock stage-dock" aria-label="Playback controls">
             <button
               type="button"
               className="pf-dock-track"

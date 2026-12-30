@@ -202,8 +202,13 @@ export function StageView({
   const showMirror = Boolean(player.art) && mode === "auto" && prefs.backdrop === "mirror";
   useEffect(() => {
     const el = dockRef.current;
-    if (!el || view.reduceMotion || settings.gameModeLowGpu) return;
-    const glass = createGlassSurface(el, { preset: "dark", cornerRadius: 22, opacity: 0.72 });
+    if (!el) return;
+    const glass = createGlassSurface(el, {
+      preset: "dark",
+      cornerRadius: 24,
+      opacity: 0.78,
+      disabled: view.reduceMotion || settings.gameModeLowGpu,
+    });
     return () => glass.destroy();
   }, [view.reduceMotion, settings.gameModeLowGpu]);
 
